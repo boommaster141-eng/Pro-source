@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@theme {
+  --color-ink: #05060a;
+  --color-panel: #0c0f18;
+  --color-royal: #2b50e0;
+  --color-gold: #c9a961;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-face), Georgia, serif;
+}
+html { color-scheme: dark; }
+body { background: var(--color-ink); color: #f4f5f8; min-height: 100vh; }
+h1, h2 { font-family: var(--font-display); letter-spacing: -0.01em; }
+@layer components {
+  .glass { @apply rounded-2xl border border-white/10 bg-white/[0.05] backdrop-blur-xl shadow-[0_20px_60px_-30px_rgba(0,0,0,.8)]; }
+  .btn, .btn-primary, .btn-gold, .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed; }
+  .btn-primary { @apply bg-royal text-white hover:bg-blue-500 hover:shadow-[0_0_30px_-6px_rgba(43,80,224,.9)]; }
+  .btn-gold { @apply bg-gold text-black hover:brightness-110; }
+  .btn-ghost { @apply border border-white/15 text-white/90 hover:bg-white/10; }
+  .input { @apply w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm outline-none focus:border-royal; }
+  .eyebrow { @apply text-xs uppercase tracking-[0.25em] text-gold; }
+}
+option { background: #0c0f18; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
