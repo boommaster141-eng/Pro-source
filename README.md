@@ -32,3 +32,15 @@ Auth and data APIs are the real GoTrue and PostgREST. **Storage is a small local
 Legal review of the structure, offers and the draft Privacy/Terms/Risk pages; securities and payment authorisation; a payment provider; KYC vendor; MFA for admins; security review; rate limiting and CAPTCHA.
 
 See `docs/ARCHITECTURE.md`, `docs/STATUS.md` and `public/assets/LICENSES.md`.
+
+## Cloudflare Workers
+The app builds for Cloudflare Workers with `@opennextjs/cloudflare` (worker name `pro-source`, see `wrangler.jsonc`).
+
+| Setting (Workers Builds) | Value |
+|---|---|
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Root directory | the folder that holds `package.json` |
+
+`npm run preview` runs the production Worker locally. Without Supabase variables the public pages load and show empty states.
+When connecting Supabase, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as **build** variables (they are compiled into the app) and as Worker runtime variables, then redeploy. Never add the service-role key.

@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@theme {
+  --color-ink: #05060a;
+  --color-panel: #0b0e18;
+  --color-royal: #2f55e8;
+  --color-gold: #d0b06a;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-face), Georgia, serif;
+}
+html { color-scheme: dark; scroll-behavior: smooth; }
+body {
+  min-height: 100vh; color: #f3f4f8;
+  background: radial-gradient(900px 500px at 85% -5%, rgba(47,85,232,.16), transparent 65%), radial-gradient(700px 500px at -10% 35%, rgba(208,176,106,.07), transparent 60%), var(--color-ink);
+}
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
+::selection { background: rgba(208,176,106,.35); }
+:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .glass { @apply rounded-3xl border border-white/10 bg-white/[0.045] backdrop-blur-xl; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 30px 70px -40px #000; }
+  .lift { @apply transition duration-300 hover:-translate-y-1 hover:border-gold/50; }
+  .btn, .btn-primary, .btn-gold, .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium whitespace-nowrap transition duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed; }
+  .btn-primary { @apply bg-royal text-white hover:bg-blue-500; box-shadow: 0 10px 30px -14px rgba(47,85,232,.95); }
+  .btn-gold { @apply text-black hover:brightness-110; background: linear-gradient(135deg, #ecd9a4, #c6a355); box-shadow: 0 10px 30px -16px rgba(208,176,106,.9); }
+  .btn-ghost { @apply border border-white/20 text-white/90 hover:border-white/40 hover:bg-white/10; }
+  .input { @apply w-full min-w-0 rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-royal focus:ring-4 focus:ring-royal/20 placeholder:text-white/35; }
+  .eyebrow { @apply text-[11px] font-medium uppercase tracking-[0.28em] text-gold; }
+  .title { @apply mt-3 text-4xl leading-[1.08] sm:text-5xl; }
+  .lead { @apply mt-4 text-base leading-7 text-white/65 sm:text-lg; }
+  .chip { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-black/50 px-3 py-1 text-xs capitalize text-white/80 backdrop-blur; }
+}
+option { background: #0b0e18; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.enter { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.page-enter { animation: fade .4s ease both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@supports (animation-timeline: view()) {
+  .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 30%; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
+
+@keyframes hero-push { from { transform: scale(1); } to { transform: scale(1.12); } }
+.hero-photo { animation: hero-push 28s ease-in-out infinite alternate; transform-origin: 64% 40%; }
+@media (prefers-reduced-motion: reduce) { .hero-photo { animation: none; } }
