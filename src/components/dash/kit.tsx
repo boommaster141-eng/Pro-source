@@ -32,7 +32,7 @@ export function Loaded<T>({ q, children }: { q: { data: T | null; error: string 
 }
 
 export const Card = ({ title, children, action }: { title?: string; children: React.ReactNode; action?: React.ReactNode }) => (
-  <section className="glass p-5">
+  <section className="glass min-w-0 p-5 sm:p-6">
     {(title || action) && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-2xl">{title}</h2>{action}</div>}
     {children}
   </section>
@@ -93,7 +93,7 @@ export async function upload(bucket: string, folder: string, file: File) {
 }
 
 export const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) => (
-  <div className="glass p-4"><p className="text-xs uppercase tracking-widest text-white/50">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p>{hint && <p className="text-xs text-white/40">{hint}</p>}</div>
+  <div className="glass relative min-w-0 overflow-hidden p-5"><span className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" /><p className="text-[11px] uppercase tracking-widest text-white/50">{label}</p><p className="mt-2 break-words font-display text-3xl">{value}</p>{hint && <p className="text-xs text-white/40">{hint}</p>}</div>
 );
 
 export function Bars({ data, format = String }: { data: [string, number][]; format?: (n: number) => string }) {
@@ -112,11 +112,11 @@ export function Shell({ title, tabs }: { title: string; tabs: Tab[] }) {
   const router = useRouter(), path = usePathname(), q = useSearchParams();
   const tab = tabs.find((t) => t.key === q.get('tab')) ?? tabs[0];
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-8 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <aside className="min-w-0"><p className="eyebrow mb-3">{title}</p>
+    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-8 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="glass h-fit min-w-0 p-3 lg:sticky lg:top-24"><p className="eyebrow mb-3 px-2 pt-1">{title}</p>
         <nav className="flex gap-1 overflow-x-auto lg:flex-col">{tabs.map((t) => (
           <button key={t.key} aria-current={t.key === tab.key} onClick={() => router.push(`${path}?tab=${t.key}`, { scroll: false })}
-            className={`whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition ${t.key === tab.key ? 'bg-royal text-white' : 'text-white/60 hover:bg-white/10'}`}>{t.label}</button>))}</nav>
+            className={`whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition ${t.key === tab.key ? 'bg-royal text-white shadow-lg shadow-royal/30' : 'text-white/60 hover:bg-white/10'}`}>{t.label}</button>))}</nav>
       </aside>
       <div className="min-w-0 space-y-6" key={tab.key}><h1 className="text-4xl">{tab.label}</h1>{tab.render()}</div>
     </div>

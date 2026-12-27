@@ -1,5 +1,6 @@
 'use client';
 import { useState, type FormEvent } from 'react';
+import { useBackendReady } from './Backend';
 
 export type Field = {
   name: string; label: string;
@@ -14,6 +15,7 @@ export function Form({ fields, submit, onSubmit, success = 'Saved', inline, keep
   fields: Field[]; submit: string; inline?: boolean; keep?: boolean; success?: string;
   onSubmit: (v: Values) => Promise<string | void>;
 }) {
+  const ready = useBackendReady();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function handle(e: FormEvent<HTMLFormElement>) {
@@ -30,13 +32,14 @@ export function Form({ fields, submit, onSubmit, success = 'Saved', inline, keep
       setMsg({ ok: true, text: text || success });
       if (!keep) form.reset();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err) });
+      const text = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err);
+      setMsg({ ok: false, text: /failed to fetch|networkerror|load failed/i.test(text) ? 'We could not reach the server. Check your connection and try again.' : text });
     } finally { setBusy(false); }
   }
   return (
-    <form onSubmit={handle} className={inline ? 'flex flex-wrap items-end gap-3' : 'grid gap-3 sm:grid-cols-2'}>
+    <form onSubmit={handle} className={inline ? 'flex flex-wrap items-end gap-3' : 'grid gap-3.5 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]'}>
       {fields.map((f) => (
-        <label key={f.name} className={`text-xs text-white/60 ${f.type === 'textarea' ? 'sm:col-span-2 w-full' : ''}`}>
+        <label key={f.name} className={`text-xs text-white/60 ${f.type === 'textarea' ? 'col-span-full w-full' : ''}`}>
           {f.label}
           {f.type === 'textarea' ? (
             <textarea name={f.name} className="input mt-1" rows={3} required={f.required} minLength={f.minLength} maxLength={f.maxLength} defaultValue={f.defaultValue ?? ''} />
@@ -51,8 +54,9 @@ export function Form({ fields, submit, onSubmit, success = 'Saved', inline, keep
           )}
         </label>
       ))}
-      <div className={inline ? 'flex items-center gap-3' : 'flex items-center gap-3 sm:col-span-2'}>
-        <button className="btn-primary" disabled={busy}>{busy ? 'Working…' : submit}</button>
+      <div className={inline ? 'flex items-center gap-3' : 'col-span-full flex flex-wrap items-center gap-3'}>
+        <button className="btn-primary" disabled={busy || !ready}>{busy ? 'Working…' : submit}</button>
+        {!ready && <span className="text-xs text-white/45">Online submissions are not open yet.</span>}
         {msg && <span role="status" className={`text-sm ${msg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{msg.text}</span>}
       </div>
     </form>

@@ -18,7 +18,7 @@ export function Stage({ children, camera, fov = 50 }: { children: React.ReactNod
   if (webgl === false) return <div className="grid h-full place-items-center p-6 text-center text-white/60">3D needs WebGL 2, which this browser or device has disabled.</div>;
   if (webgl === null) return null;
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ position: camera, fov, near: 0.1, far: 1500 }} gl={{ antialias: true }}
+    <Canvas dpr={[1, 1.75]} camera={{ position: camera, fov, near: 0.1, far: 2500 }} gl={{ antialias: true }}
       onCreated={({ gl, camera: cam, scene }) => { Object.assign(gl.domElement, { __three: { camera: cam, scene } }); }}>
       {children}
     </Canvas>
@@ -47,14 +47,15 @@ export function Rig({ position, target, look = false, autoRotate = false, min = 
 
 export function Atmosphere({ night, style }: { night: boolean; style: Style }) {
   const day = { dubai: '#a9c8e8', milan: '#b7c9dc', rome: '#d8c9b0', tokyo: '#b9c6da', shanghai: '#aebfce' }[style];
-  const sky = night ? '#050713' : day;
+  const fog = night ? '#1a2250' : day;
   return (
     <>
-      <color attach="background" args={[sky]} />
-      <fog attach="fog" args={[sky, 120, 520]} />
-      <hemisphereLight args={[night ? '#31406e' : '#ffffff', night ? '#05060a' : '#8a7a62', night ? 0.55 : 1.3]} />
-      <directionalLight position={night ? [-40, 60, -30] : [60, 90, 40]} intensity={night ? 0.25 : 1.8} color={night ? '#8fa6ff' : '#fff1d6'} />
-      {night && <Stars radius={600} depth={60} count={1500} factor={8} fade />}
+      <color attach="background" args={[fog]} />
+      <fog attach="fog" args={[fog, 140, 620]} />
+      <Sky top={night ? '#02030a' : '#3f74b8'} mid={night ? '#14236a' : '#86afdc'} low={night ? '#8a6670' : '#f1e2c8'} />
+      <hemisphereLight args={[night ? '#4a5fa8' : '#ffffff', night ? '#0a0806' : '#8a7a62', night ? 0.8 : 1.3]} />
+      <directionalLight position={night ? [-40, 60, -30] : [60, 90, 40]} intensity={night ? 0.6 : 1.8} color={night ? '#9db4ff' : '#fff1d6'} />
+      {night && <Stars radius={600} depth={60} count={1800} factor={7} fade />}
     </>
   );
 }
@@ -64,16 +65,22 @@ const rand = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147
 /** Canvas texture of a window grid; `lit` panes glow at night. */
 export function useWindows(base: string, night: boolean, cols: number, rows: number, seed = 7) {
   const tex = useMemo(() => {
-    const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+    const c = document.createElement('canvas'); c.width = 256; c.height = 512;
     const g = c.getContext('2d')!; const r = rand(seed);
-    g.fillStyle = night ? '#0b0e18' : base; g.fillRect(0, 0, 128, 256);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
-      const lit = r() > 0.62;
-      g.fillStyle = night ? (lit ? (r() > 0.3 ? '#ffd58a' : '#9fc4ff') : '#141a2a') : (lit ? '#dbeafe' : '#7f9bc4');
-      g.fillRect(x * 16 + 3, y * 16 + 3, 10, 10);
+    const glass = g.createLinearGradient(0, 0, 256, 0);
+    glass.addColorStop(0, night ? '#111a33' : base); glass.addColorStop(0.55, night ? '#1c2a52' : '#c3d6ee'); glass.addColorStop(1, night ? '#0c1226' : base);
+    g.fillStyle = glass; g.fillRect(0, 0, 256, 512);
+    for (let y = 0; y < 16; y++) {
+      const floorLit = r();
+      for (let x = 0; x < 16; x++) {
+        const lit = r() < (floorLit > 0.8 ? 0.8 : floorLit * 0.45);
+        g.fillStyle = night ? (lit ? (r() > 0.2 ? '#ffd9a0' : '#b8d2ff') : 'rgba(60,84,140,0.28)') : (lit ? 'rgba(235,244,255,0.75)' : 'rgba(40,64,100,0.45)');
+        g.fillRect(x * 16 + 2, y * 32 + 9, 12, 17);
+      }
+      g.fillStyle = night ? 'rgba(120,150,220,0.22)' : 'rgba(255,255,255,0.55)'; g.fillRect(0, y * 32, 256, 2);
     }
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(cols / 8, rows / 16);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.set(cols / 8, rows / 16);
     return t;
   }, [base, night, cols, rows, seed]);
   useEffect(() => () => tex.dispose(), [tex]);
@@ -85,28 +92,89 @@ const PALETTE: Record<Style, { tone: string; min: number; max: number }> = {
   tokyo: { tone: '#8b93a3', min: 8, max: 38 }, shanghai: { tone: '#7f97ad', min: 12, max: 50 },
 };
 
-/** Unclickable background skyline. It is scenery and never represents a listing. */
-function Backdrop({ style, night }: { style: Style; night: boolean }) {
-  const p = PALETTE[style];
-  const items = useMemo(() => {
-    const r = rand(style.length * 991 + style.charCodeAt(0));
-    return Array.from({ length: 170 }, () => {
-      const a = r() * Math.PI * 2, d = 85 + r() * 150;
-      return { x: Math.cos(a) * d, z: Math.sin(a) * d, w: 5 + r() * 8, h: p.min + r() * r() * (p.max - p.min) };
-    }).filter((b) => !(style === 'dubai' || style === 'shanghai') || b.z < 90);
-  }, [style, p.min, p.max]);
-  const tex = useWindows(p.tone, night, 8, 20, 11);
+type Box = { x: number; y: number; z: number; w: number; h: number; d: number; turn: number };
+
+function Instances({ items, children }: { items: Box[]; children: React.ReactNode }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useEffect(() => {
     const m = new THREE.Object3D();
-    items.forEach((b, i) => { m.position.set(b.x, b.h / 2, b.z); m.scale.set(b.w, b.h, b.w); m.updateMatrix(); ref.current!.setMatrixAt(i, m.matrix); });
+    items.forEach((b, i) => { m.position.set(b.x, b.y, b.z); m.rotation.y = b.turn; m.scale.set(b.w, b.h, b.d); m.updateMatrix(); ref.current!.setMatrixAt(i, m.matrix); });
     ref.current!.instanceMatrix.needsUpdate = true;
   }, [items]);
   return (
     <instancedMesh key={items.length} ref={ref} args={[undefined, undefined, items.length]} raycast={() => null} frustumCulled={false}>
       <boxGeometry />
-      <meshStandardMaterial map={tex} emissiveMap={tex} emissive={night ? '#ffffff' : '#000000'} emissiveIntensity={0.7} roughness={0.5} metalness={0.2} />
+      {children}
     </instancedMesh>
+  );
+}
+
+/** Soft vertical fade used for light reflections on water. */
+function useStreak() {
+  return useMemo(() => {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 128;
+    const g = c.getContext('2d')!; const r = rand(5);
+    for (let y = 0; y < 128; y += 3) { const a = (1 - y / 128) * (0.35 + r() * 0.65); const w = 8 + r() * 22; g.fillStyle = `rgba(255,214,150,${a})`; g.fillRect((32 - w) / 2, y, w, 1.5); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }, []);
+}
+
+/** Unclickable background skyline. It is scenery and never represents a listing. */
+function Backdrop({ style, night }: { style: Style; night: boolean }) {
+  const p = PALETTE[style];
+  const waterfront = style === 'dubai' || style === 'shanghai';
+  const city = useMemo(() => {
+    const r = rand(style.length * 991 + style.charCodeAt(0));
+    const bodies: Box[] = [], trims: Box[] = [], masts: Box[] = [], front: { x: number; z: number; w: number }[] = [];
+    for (let i = 0; i < 300; i++) {
+      const a = r() * Math.PI * 2, dist = 82 + r() * 180;
+      const x = Math.cos(a) * dist, z = Math.sin(a) * dist, w = 5 + r() * 7, d = 5 + r() * 7, turn = r() > 0.7 ? r() * Math.PI : 0;
+      const downtown = z < -40 && Math.abs(x) < 120 ? 1.35 : 1;
+      const h = (p.min + r() * r() * (p.max - p.min)) * downtown;
+      if (waterfront && z > 74) continue;
+      bodies.push({ x, y: h / 2, z, w, d, h, turn });
+      let top = h, tw = w, td = d;
+      if (h > p.max * 0.45) {
+        for (let tier = 0; tier < 1 + Math.floor(r() * 2); tier++) {
+          tw *= 0.72; td *= 0.72; const th = h * (0.12 + r() * 0.1);
+          trims.push({ x, y: top + 0.15, z, w: tw / 0.72 + 0.3, d: td / 0.72 + 0.3, h: 0.3, turn });
+          bodies.push({ x, y: top + th / 2, z, w: tw, d: td, h: th, turn }); top += th;
+        }
+        masts.push({ x, y: top + h * 0.07, z, w: 0.3, d: 0.3, h: h * 0.14, turn });
+      }
+      trims.push({ x, y: top + 0.15, z, w: tw + 0.2, d: td + 0.2, h: 0.3, turn });
+      if (z > 30) front.push({ x, z, w });
+    }
+    return { bodies, trims, masts, front };
+  }, [style, p.min, p.max, waterfront]);
+  const tex = useWindows(p.tone, night, 8, 16, 11);
+  const streak = useStreak();
+  return (
+    <>
+      <Instances items={city.bodies}><meshStandardMaterial map={tex} emissiveMap={tex} emissive={night ? '#ffffff' : '#000000'} emissiveIntensity={0.85} roughness={0.3} metalness={0.3} /></Instances>
+      <Instances items={city.trims}><meshBasicMaterial color={night ? '#a98d52' : '#e7e2d6'} /></Instances>
+      <Instances items={city.masts}><meshBasicMaterial color={night ? '#ffd98a' : '#9aa3b2'} /></Instances>
+      {waterfront && night && Array.from({ length: 70 }, (_, i) => (
+        <mesh key={i} raycast={() => null} position={[((i * 47) % 240) - 120, 0.08, 98 + ((i * 13) % 22)]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[1.2 + (i % 4) * 0.9, 22 + ((i * 7) % 30)]} />
+          <meshBasicMaterial map={streak} transparent opacity={0.55} depthWrite={false} blending={THREE.AdditiveBlending} color={i % 4 === 0 ? '#8fb4ff' : '#ffffff'} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** Gradient sky dome: deep blue overhead, warm light at the horizon. */
+function Sky({ top, mid, low }: { top: string; mid: string; low: string }) {
+  const uniforms = useMemo(() => ({ top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() } }), []);
+  uniforms.top.value.set(top); uniforms.mid.value.set(mid); uniforms.low.value.set(low);
+  return (
+    <mesh raycast={() => null} renderOrder={-1} frustumCulled={false}>
+      <sphereGeometry args={[900, 32, 20]} />
+      <shaderMaterial side={THREE.BackSide} depthWrite={false} fog={false} uniforms={uniforms}
+        vertexShader="varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }"
+        fragmentShader={'uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying float h; void main(){ float t = max(h,0.0); vec3 c = mix(low, mid, smoothstep(0.0,0.09,t)); c = mix(c, top, smoothstep(0.09,0.45,t)); gl_FragColor = vec4(c,1.0);\n#include <colorspace_fragment>\n }'} />
+    </mesh>
   );
 }
 
@@ -118,6 +186,8 @@ function Landmarks({ style, night }: { style: Style; night: boolean }) {
     <group position={[-25, 0, -110]}>
       {[[9, 40], [7, 62], [5, 82], [3.2, 98], [1.8, 112]].map(([r, h], i) => <mesh key={i} position={[Math.sin(i * 2.1) * 1.6, h / 2, Math.cos(i * 2.1) * 1.6]}><cylinderGeometry args={[r * 0.6, r, h, 3 + i]} /><M c="#b7c6dc" night={night} /></mesh>)}
       <mesh position={[0, 126, 0]}><cylinderGeometry args={[0.1, 0.8, 30, 6]} /><M c="#dfe8f5" night={night} glow={0.6} /></mesh>
+      {night && Array.from({ length: 26 }, (_, i) => { const y = 6 + i * 4.1, r = y < 40 ? 7 : y < 62 ? 5.3 : y < 82 ? 3.8 : y < 98 ? 2.4 : 1.3; return <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r, 0.12, 4, 28]} /><meshBasicMaterial color={i % 5 === 4 ? '#ffe3a6' : '#7f9cff'} /></mesh>; })}
+      {night && <mesh position={[0, 142, 0]}><sphereGeometry args={[0.9, 12, 12]} /><meshBasicMaterial color="#fff1c9" /></mesh>}
     </group>
   );
   if (style === 'milan') return (
@@ -157,6 +227,12 @@ function Landmarks({ style, night }: { style: Style; night: boolean }) {
   );
 }
 
+/** Street lamps along the road grid. */
+function Lamps() {
+  const positions = useMemo(() => new Float32Array([-70, -23, 23, 70].flatMap((v) => Array.from({ length: 30 }, (_, i) => -72 + i * 5).flatMap((t) => [v + 2.4, 0.9, t, t, 0.9, v + 2.4]))), []);
+  return <points raycast={() => null}><bufferGeometry><bufferAttribute attach="attributes-position" args={[positions, 3]} /></bufferGeometry><pointsMaterial color="#ffd48a" size={1.1} sizeAttenuation transparent opacity={0.9} /></points>;
+}
+
 export function Scenery({ style, night }: { style: Style; night: boolean }) {
   const waterfront = style === 'dubai' || style === 'shanghai';
   return (
@@ -169,6 +245,7 @@ export function Scenery({ style, night }: { style: Style; night: boolean }) {
           <mesh position={[0, 0.03, v]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[150, 4]} /><meshStandardMaterial color={night ? '#1b1d2b' : '#3d414b'} emissive="#c9a961" emissiveIntensity={night ? 0.12 : 0} /></mesh>
         </group>
       ))}
+      {night && <Lamps />}
       <Backdrop style={style} night={night} />
       <Landmarks style={style} night={night} />
     </group>

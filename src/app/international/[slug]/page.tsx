@@ -2,17 +2,18 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DESTINATIONS } from '@/config/destinations';
 import { Listings } from '@/components/ui/Listings';
+import { PageHero } from '@/components/ui/PageHero';
 export const dynamic = 'force-dynamic';
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const d = DESTINATIONS.find((x) => x.slug === slug);
   if (!d) notFound();
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12">
-      <p className="eyebrow">{d.country}</p><h1 className="mt-2 text-5xl">{d.name}</h1>
-      <p className="mt-2 mb-6 text-white/60">{d.blurb}</p>
-      <Link className="btn-gold mb-8" href={`/city?d=${d.slug}`}>Enter the 3D city</Link>
-      <Listings destination={d.slug} />
-    </div>
+    <>
+      <PageHero eyebrow={d.country} title={d.name} text={d.blurb} city={d.slug}>
+        <Link className="btn-gold" href={`/city?d=${d.slug}`}>Enter the 3D city</Link><Link className="btn-ghost" href="/international">All destinations</Link>
+      </PageHero>
+      <div className="wrap pt-12"><h2 className="mb-6 text-3xl">Properties in {d.name}</h2><Listings destination={d.slug} /></div>
+    </>
   );
 }

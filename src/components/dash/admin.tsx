@@ -20,8 +20,8 @@ function Overview() {
   return (
     <Loaded q={q}>{(d) => (
       <>
-        <div className="grid gap-3 sm:grid-cols-4">{Object.entries(d.pending as Record<string, number>).map(([k, v]) => <Stat key={k} label={`Pending ${k}`} value={v} />)}</div>
-        <div className="grid gap-4 xl:grid-cols-3">{(['users_by_role', 'properties_by_status', 'applications_by_status'] as const).map((k) => <Card key={k} title={k.replace(/_/g, ' ')}><Bars data={Object.entries(d[k] as Record<string, number>)} /></Card>)}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{Object.entries(d.pending as Record<string, number>).map(([k, v]) => <Stat key={k} label={`Pending ${k}`} value={v} />)}</div>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">{(['users_by_role', 'properties_by_status', 'applications_by_status'] as const).map((k) => <Card key={k} title={k.replace(/_/g, ' ')}><Bars data={Object.entries(d[k] as Record<string, number>)} /></Card>)}</div>
       </>
     )}</Loaded>
   );
@@ -49,7 +49,7 @@ function Staff() {
             try { await rpc('admin_set_staff', { target: f.get('user'), perms: f.getAll('perm') }); await q.reload(); } catch (err) { alert((err as Error).message); }
           }}>
             <select name="user" className="input" required aria-label="Account"><option value="">Select account…</option>{all.filter((u) => u.role_key !== 'super_admin').map((u) => <option key={u.id} value={u.id}>{u.email} ({u.role_key})</option>)}</select>
-            <div className="grid gap-1 sm:grid-cols-3">{PERMS.map((p) => <label key={p} className="text-sm"><input type="checkbox" name="perm" value={p} className="mr-2" />{p}</label>)}</div>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">{PERMS.map((p) => <label key={p} className="text-sm"><input type="checkbox" name="perm" value={p} className="mr-2" />{p}</label>)}</div>
             <button className="btn-primary">Save staff permissions</button>
           </form></Card>
       </>

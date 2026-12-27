@@ -1,2 +1,5 @@
 import Link from 'next/link';
-export default function NotFound() { return <div className="py-32 text-center"><h1 className="text-5xl">Not found</h1><Link className="btn-ghost mt-6" href="/">Back home</Link></div>; }
+import { EmptyState } from '@/components/ui/Empty';
+export default function NotFound() {
+  return <div className="wrap py-20"><EmptyState title="Not found" text="That page or property is not available."><Link className="btn-gold" href="/">Back home</Link><Link className="btn-ghost" href="/explore">Browse properties</Link></EmptyState></div>;
+}

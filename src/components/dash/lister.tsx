@@ -18,7 +18,7 @@ function Overview() {
     <Loaded q={q}>{(d) => (
       <>
         {d.status !== 'approved' && <p className="rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">Your account is {d.status}. An administrator must approve it before you can create listings.</p>}
-        <div className="grid gap-3 sm:grid-cols-4">{['draft', 'submitted', 'approved', 'rejected'].map((s) => <Stat key={s} label={s} value={d.props.filter((p) => p.status === s).length} />)}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{['draft', 'submitted', 'approved', 'rejected'].map((s) => <Stat key={s} label={s} value={d.props.filter((p) => p.status === s).length} />)}</div>
         <Card title="Interest by property"><p className="mb-2 text-xs text-white/50">Investor identities are not disclosed.</p><Table rows={d.interest} cols={[['Property', (r) => r.title], ['Enquiries', (r) => r.enquiries], ['Applications', (r) => r.applications], ['Units requested', (r) => r.units_requested], ['Purchase offers', (r) => r.sales_offers]]} /></Card>
       </>
     )}</Loaded>

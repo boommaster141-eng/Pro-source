@@ -41,9 +41,9 @@ export function Explorer() {
 
   useEffect(() => {
     setProps(null); setError('');
-    if (!isConfigured) { setProps([]); setError('Database not connected, so only scenery is shown.'); return; }
+    if (!isConfigured) { setProps([]); return; }
     let live = true;
-    loadProperties(destination.slug, only).then((p) => live && setProps(p)).catch((e) => { if (live) { setProps([]); setError(e.message); } });
+    loadProperties(destination.slug, only).then((p) => live && setProps(p)).catch((e) => { if (live) { setProps([]); console.error('city listings failed:', e); setError('Listings could not be loaded just now, so only the skyline is shown.'); } });
     return () => { live = false; };
   }, [destination.slug, only]);
 
@@ -65,7 +65,7 @@ export function Explorer() {
     router.push(`/city?${next}`, { scroll: false });
   };
 
-  let camera: Vec = [62, 42, 78], target: Vec = [0, 14, 0];
+  let camera: Vec = [66, 40, 104], target: Vec = [0, 26, 0];
   if (building && !apartment) {
     const h = buildingHeight(building), r = Math.max(h, building.width * 2.5, 18);
     camera = [r * 0.8, h * 0.8 + 6, r]; target = [0, h / 2, 0];
@@ -81,7 +81,7 @@ export function Explorer() {
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen());
 
   return (
-    <div ref={root} className="relative h-[calc(100svh-4rem)] min-h-[600px] overflow-hidden bg-ink" data-level={apartment ? 'apartment' : floor ? 'floor' : building ? 'building' : 'city'} data-loaded={props !== null}>
+    <div ref={root} className="relative h-[calc(100svh-4.5rem)] min-h-[600px] overflow-hidden bg-ink" data-level={apartment ? 'apartment' : floor ? 'floor' : building ? 'building' : 'city'} data-loaded={props !== null}>
       <Stage camera={[120, 80, 150]}>
         <Atmosphere night={night} style={style} />
         {!photo360 && <group position={[0, apartment ? -altitude - 0.3 : 0, 0]} visible={!building || Boolean(apartment)}><Scenery style={style} night={night} /></group>}

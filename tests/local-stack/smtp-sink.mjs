@@ -11,7 +11,7 @@ net.createServer((s) => {
     buf += d.toString();
     if (data) {
       const end = buf.indexOf('\r\n.\r\n');
-      if (end >= 0) { fs.writeFileSync(`${OUT}/${Date.now()}-${n++}.eml`, `X-To: ${to}\n` + buf.slice(0, end)); buf = ''; data = false; s.write('250 ok\r\n'); }
+      if (end >= 0) { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(`${OUT}/${Date.now()}-${n++}.eml`, `X-To: ${to}\n` + buf.slice(0, end)); buf = ''; data = false; s.write('250 ok\r\n'); }
       return;
     }
     let i;

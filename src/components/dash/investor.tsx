@@ -35,13 +35,13 @@ function Overview() {
       [...d.tx].reverse().forEach((t) => { const k = `${t.created_at.slice(0, 7)} ${t.currency} ${t.type}`; months.set(k, (months.get(k) ?? 0) + Number(t.amount)); });
       return (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Portfolio (at unit price)" value={byCurrency(d.holdings, value, (h) => h.investment_offers?.currency ?? 'USD')} hint="Not a market valuation · sandbox" />
             <Stat label="Available balance" value={byCurrency(d.wallets, (w) => Number(w.balance), (w) => w.currency)} hint="Test funds" />
             <Stat label="Rental income recorded" value={byCurrency(d.rent, (r) => Number(r.amount), (r) => r.currency)} />
             <Stat label="KYC status" value={<Badge v={d.kyc} />} hint={`${d.unread} unread notifications`} />
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card title="Allocation by property"><Bars data={d.holdings.map((h) => [`${h.investment_offers?.properties?.title ?? 'Property'} (${h.investment_offers?.currency})`, value(h)])} format={(n) => n.toLocaleString('en')} /></Card>
             <Card title="Cash activity by month"><Bars data={[...months]} format={(n) => n.toLocaleString('en')} /></Card>
           </div>
@@ -108,8 +108,8 @@ function Wallet() {
       <p className="rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">Sandbox wallet. No card or bank details are collected and no money moves.</p>
       <Loaded q={q}>{(d) => (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">{d.wallets.length === 0 ? <Stat label="Balance" value={money(0)} /> : d.wallets.map((w) => <Stat key={w.id} label={`${w.currency} available`} value={money(w.balance, w.currency)} hint={`${money(w.held, w.currency)} held`} />)}</div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{d.wallets.length === 0 ? <Stat label="Balance" value={money(0)} /> : d.wallets.map((w) => <Stat key={w.id} label={`${w.currency} available`} value={money(w.balance, w.currency)} hint={`${money(w.held, w.currency)} held`} />)}</div>
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card title="Request test deposit"><Form submit="Request deposit" success="Recorded. Awaiting admin approval." fields={[...money_, { name: 'reference', label: 'Reference (optional)', maxLength: 200 }]}
               onSubmit={async (v) => { await rpc('request_deposit', { p_amount: Number(v.amount), p_currency: v.currency, p_reference: v.reference }); await q.reload(); }} /></Card>
             <Card title="Request test withdrawal"><Form submit="Request withdrawal" success="Recorded. Funds are held until review." fields={[...money_, { name: 'destination', label: 'Destination note (never enter card numbers)', required: true, minLength: 3, maxLength: 200 }]}

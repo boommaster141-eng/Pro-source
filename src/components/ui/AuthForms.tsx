@@ -3,20 +3,31 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { db } from '@/lib/supabase';
-import { isConfigured, site } from '@/config/site';
+import { site } from '@/config/site';
 import { Form } from './Form';
+import { useBackendReady } from './Backend';
+import { Icon, Skyline } from './art';
 
 const origin = () => (typeof window === 'undefined' ? site.url : window.location.origin);
 const check = <T extends { error: { message: string } | null }>(r: T) => { if (r.error) throw new Error(r.error.message); return r; };
 const phoneField = { name: 'phone', label: 'Phone (international format, e.g. +919876543210)', type: 'tel' as const, required: true, minLength: 8, maxLength: 16 };
 
 export function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+  const ready = useBackendReady();
   return (
-    <div className="mx-auto max-w-md px-4 py-14">
-      <div className="glass p-7">
-        <h1 className="mb-5 text-4xl">{title}</h1>
-        {!isConfigured && <p className="mb-4 rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">The backend is not connected yet. Add the Supabase values from <code>.env.example</code> and restart.</p>}
-        <div className="[&_form]:grid-cols-1 [&_form>label]:col-span-full [&_form>div]:col-span-full">{children}</div>
+    <div className="wrap py-10 sm:py-14">
+      <div className="glass mx-auto grid max-w-5xl overflow-hidden lg:grid-cols-2">
+        <div className="relative hidden min-h-[36rem] lg:block">
+          <Skyline city="dubai" className="absolute inset-0 h-full w-full" />
+          <div className="absolute inset-0 bg-gradient-to-b from-ink/90 via-ink/30 to-ink/80" />
+          <div className="relative p-10"><p className="eyebrow">{site.brand}</p><p className="mt-4 font-display text-4xl leading-tight">Your view of the skyline, and your records, in one place.</p>
+            <ul className="mt-6 space-y-3 text-sm text-white/70">{['Tour reviewed properties in 3D', 'Keep documents private', 'Follow applications and enquiries'].map((t) => <li key={t} className="flex gap-3"><Icon name="shield" className="h-5 w-5 text-gold" />{t}</li>)}</ul></div>
+        </div>
+        <div className="min-w-0 p-6 sm:p-10">
+          <h1 className="mb-6 text-4xl">{title}</h1>
+          {!ready && <p className="mb-5 rounded-2xl border border-gold/35 bg-gold/10 p-4 text-sm leading-6">Accounts are not open yet. You can still explore the 3D cities and read how the platform works.</p>}
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -38,7 +49,7 @@ function PhoneOtp({ role, name, onDone }: { role?: string; name?: boolean; onDon
 }
 
 function Tabs({ mode, set }: { mode: string; set: (m: string) => void }) {
-  return <div className="mb-4 flex gap-2">{['email', 'phone'].map((m) => <button key={m} type="button" className={mode === m ? 'btn-gold' : 'btn-ghost'} onClick={() => set(m)}>{m === 'email' ? 'Email' : 'Phone OTP'}</button>)}</div>;
+  return <div className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-white/10 bg-black/40 p-1">{['email', 'phone'].map((m) => <button key={m} type="button" aria-pressed={mode === m} className={`rounded-full py-2 text-sm transition ${mode === m ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`} onClick={() => set(m)}>{m === 'email' ? 'Email' : 'Phone OTP'}</button>)}</div>;
 }
 
 export function Login() {
@@ -68,9 +79,9 @@ export function Register() {
   const [role, setRole] = useState(ROLES.some(([r]) => r === params.get('role')) ? params.get('role')! : 'investor');
   return (
     <Shell title="Create account">
-      <label className="mb-4 block text-xs text-white/60">I am a
-        <select className="input mt-1" value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-      </label>
+      <fieldset className="mb-5"><legend className="mb-2 text-xs text-white/60">I am a</legend>
+        <div className="grid gap-2 sm:grid-cols-3">{ROLES.map(([v, l]) => <label key={v} className={`cursor-pointer rounded-2xl border p-3 text-center text-xs leading-5 transition ${role === v ? 'border-gold bg-gold/10 text-white' : 'border-white/12 text-white/55 hover:border-white/30'}`}><input type="radio" name="role" value={v} checked={role === v} onChange={() => setRole(v)} className="sr-only" />{l}</label>)}</div>
+      </fieldset>
       <Tabs mode={mode} set={setMode} />
       {mode === 'email' ? (
         <Form key="email" submit="Register" success="Check your email and open the verification link to activate your account."
