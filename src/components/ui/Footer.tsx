@@ -7,7 +7,7 @@ const columns: [string, [string, string][]][] = [
   ['Discover', [['/explore', 'Properties'], ['/city', '3D City'], ['/how-it-works', 'How It Works'], ['/investment', 'Investment Information']]],
   ['Destinations', DESTINATIONS.map((d) => [`/international/${d.slug}`, d.name])],
   ['Company', [['/about', 'About Us'], ['/property-owners', 'Property Owners'], ['/sellers', 'Sellers'], ['/contact', 'Contact'], ['/faqs', 'FAQs']]],
-  ['Legal', [['/privacy', 'Privacy Policy'], ['/terms', 'Terms and Conditions'], ['/risk', 'Risk Disclosure']]],
+  ['Legal', [['/privacy', 'Privacy Policy'], ['/terms', 'Terms and Conditions'], ['/risk', 'Risk Disclosure'], ['/credits', 'Image credits']]],
 ];
 export function Footer() {
   return (

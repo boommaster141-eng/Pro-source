@@ -1,8 +1,8 @@
 'use client';
 import { Edges, useGLTF } from '@react-three/drei';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import * as THREE from 'three';
-import { useWindows } from './common';
+import { useFacade } from './common';
 import { Label } from './Label';
 import type { Building } from './data';
 
@@ -14,14 +14,15 @@ export const buildingHeight = (b: Building) => (topLevel(b) + 1) * FLOOR_H;
 function Tower({ b, night, onPick }: { b: Building; night: boolean; onPick: () => void }) {
   const [hover, setHover] = useState(false);
   const h = buildingHeight(b);
-  const tex = useWindows(TONE[b.style], night, Math.round(b.width), topLevel(b) * 2 + 2);
+  const { map, glow } = useFacade(TONE[b.style], 3, b.style === 'stone');
+  const [tex, lit] = useMemo(() => [map, glow].map((t) => { const c = t.clone(); c.repeat.set(b.width / 48, h / 48); c.needsUpdate = true; return c; }), [map, glow, b.width, h]);
   return (
     <group position={[b.pos_x, 0, b.pos_z]}>
-      <mesh name={`building:${b.id}`} position={[0, h / 2, 0]} onClick={(e) => { e.stopPropagation(); onPick(); }}
+      <mesh castShadow receiveShadow name={`building:${b.id}`} position={[0, h / 2, 0]} onClick={(e) => { e.stopPropagation(); onPick(); }}
         onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; }} onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
         <boxGeometry args={[b.width, h, b.depth]} />
-        <meshStandardMaterial map={tex} emissiveMap={tex} emissive={night ? '#ffffff' : hover ? '#c9a961' : '#000000'} emissiveIntensity={hover ? 1.2 : 0.8} roughness={0.25} metalness={0.4} />
-        <Edges color={hover ? '#ffd980' : '#c9a961'} />
+        <meshStandardMaterial map={tex} emissiveMap={hover ? null : lit} key={String(hover)} emissive={hover ? '#5a4820' : night ? '#ffffff' : '#000000'} emissiveIntensity={1.3} roughness={b.style === 'stone' ? 0.75 : 0.08} metalness={b.style === 'stone' ? 0.05 : 0.85} />
+        {hover && <Edges color="#ffd980" />}
       </mesh>
       <mesh position={[0, h + 0.3, 0]}><boxGeometry args={[b.width * 0.7, 0.6, b.depth * 0.7]} /><meshStandardMaterial color="#c9a961" metalness={0.7} roughness={0.3} /></mesh>
       <Label position={[0, h + 3, 0]} text={b.name} onClick={onPick} />

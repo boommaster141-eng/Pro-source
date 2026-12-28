@@ -1,14 +1,17 @@
 'use client';
-import { useGLTF, useTexture } from '@react-three/drei';
+import { ContactShadows, Environment, useGLTF, useTexture } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Room } from './data';
 import { Label } from './Label';
+import { quality, useTiled } from './common';
 
 export const WALL = 2.8;
-const FLOORS: Record<Room['type'], string> = { living: '#a58363', bedroom: '#b49877', kitchen: '#8c8f96', bathroom: '#cfd8dd', balcony: '#6f6a64', other: '#9a9086' };
 const M = '/assets/models/';
+/** Photo-scanned CC0 furniture where Poly Haven has a suitable piece; the rest stays self-made. */
+const REAL: Record<string, string> = { sofa: 'sofa', coffee_table: 'coffee_table', lounge_chair: 'lounge_chair', plant: 'plant', tv_unit: 'cabinet', dining_table: 'dining_table', dining_chair: 'dining_chair', nightstand: 'nightstand' };
+const modelUrl = (m: string) => (REAL[m] ? `/assets/real/${REAL[m]}.glb` : `${M}${m}.glb`);
 type Item = { model: string; label: string; x: number; z: number; r: number };
 
 /** Furniture placement relative to the room centre, pushed against walls according to room size. */
@@ -17,8 +20,8 @@ export function furnish(r: Room): Item[] {
   const at = (model: string, label: string, x: number, z: number, rot = 0) => ({ model, label, x: Math.max(-hw + 0.5, Math.min(hw - 0.5, x)), z: Math.max(-hd + 0.4, Math.min(hd - 0.4, z)), r: rot });
   switch (r.type) {
     case 'living': return [at('sofa', 'Sofa', 0, -hd + 0.7), at('coffee_table', 'Coffee table', 0, -hd + 1.9), at('tv_unit', 'Media unit', 0, hd - 0.45, Math.PI), at('plant', 'Plant', -hw + 0.5, hd - 0.5), at('lounge_chair', 'Lounge chair', hw - 0.7, 0, -Math.PI / 2)];
-    case 'bedroom': return [at('bed', 'Bed', 0, -hd + 1.3), at('wardrobe', 'Wardrobe', -hw + 0.45, 0.6, Math.PI / 2), at('plant', 'Plant', hw - 0.45, -hd + 0.45)];
-    case 'kitchen': return [at('kitchen_counter', 'Kitchen counter', 0, -hd + 0.45), at('dining_table', 'Dining set', 0, hd - 1.4)];
+    case 'bedroom': return [at('bed', 'Bed', 0, -hd + 1.3), at('nightstand', 'Nightstand', 1.3, -hd + 0.4), at('wardrobe', 'Wardrobe', -hw + 0.45, 0.6, Math.PI / 2), at('plant', 'Plant', hw - 0.45, -hd + 0.45)];
+    case 'kitchen': return [at('kitchen_counter', 'Kitchen counter', 0, -hd + 0.45), at('dining_table', 'Dining table', 0, hd - 1.4), at('dining_chair', 'Chair', 0, hd - 0.7, Math.PI), at('dining_chair', 'Chair', 0, hd - 2.1)];
     case 'bathroom': return [at('bathtub', 'Bathtub', 0, -hd + 0.55), at('toilet', 'Toilet', hw - 0.45, 0.4, -Math.PI / 2), at('vanity', 'Vanity', -hw + 0.4, 0.5, Math.PI / 2)];
     case 'balcony': return [at('lounge_chair', 'Lounger', -1.2, 0, 0), at('plant', 'Planter', hw - 0.5, 0), at('plant', 'Planter', -hw + 0.5, 0)];
     default: return [at('plant', 'Plant', 0, 0)];
@@ -26,13 +29,14 @@ export function furnish(r: Room): Item[] {
 }
 
 function Furniture({ item, selected, onSelect }: { item: Item; selected: boolean; onSelect: () => void }) {
-  const { scene } = useGLTF(`${M}${item.model}.glb`);
-  const copy = useMemo(() => scene.clone(), [scene]);
+  const { scene } = useGLTF(modelUrl(item.model));
+  const copy = useMemo(() => { const c = scene.clone(); c.traverse((o) => { o.castShadow = true; o.receiveShadow = true; }); return c; }, [scene]);
   const [turn, setTurn] = useState(0);
   return (
     <group position={[item.x, 0.02, item.z]} rotation={[0, item.r + turn, 0]} onClick={(e) => { e.stopPropagation(); if (selected) setTurn((t) => t + Math.PI / 4); else onSelect(); }}
       onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
       <primitive object={copy} />
+      {item.model === 'tv_unit' && <mesh castShadow position={[0, 1.35, -0.1]}><boxGeometry args={[1.5, 0.85, 0.04]} /><meshStandardMaterial color="#07080a" roughness={0.12} metalness={0.6} /></mesh>}
       {selected && <Label position={[0, 2, 0]} text={`${item.label} · click again to rotate`} />}
     </group>
   );
@@ -51,9 +55,21 @@ function Segment({ s, from, to, y, h, color, glass }: { s: Side; from: number; t
   return (
     <mesh position={s.axis === 'x' ? [mid, y + h / 2, s.at] : [s.at, y + h / 2, mid]} raycast={glass ? () => null : undefined}>
       <boxGeometry args={s.axis === 'x' ? [len, h, glass ? 0.03 : 0.12] : [glass ? 0.03 : 0.12, h, len]} />
-      {glass ? <meshStandardMaterial color="#bfe0ff" transparent opacity={0.16} roughness={0.05} metalness={0.6} depthWrite={false} /> : <meshStandardMaterial color={color} roughness={0.9} />}
+      {glass ? <meshStandardMaterial color="#bfe0ff" transparent opacity={0.16} roughness={0.05} metalness={0.6} depthWrite={false} /> : <Plaster color={color} />}
     </mesh>
   );
+}
+
+function Plaster({ color }: { color: string }) {
+  const normal = useTiled('plaster-normal', 2);
+  return <meshStandardMaterial color={color} normalMap={normal} normalScale={[0.35, 0.35]} roughness={0.92} />;
+}
+
+const SURFACE: Record<Room['type'], [string, string, number]> = { living: ['wood', '#ffffff', 0.55], bedroom: ['wood', '#e8ddd0', 0.6], kitchen: ['marble', '#d8d8da', 0.2], bathroom: ['marble', '#ffffff', 0.12], balcony: ['paving', '#b5ada2', 0.85], other: ['wood', '#d0c6ba', 0.6] };
+function Floor({ r }: { r: Room }) {
+  const [name, tint, roughness] = SURFACE[r.type];
+  const map = useTiled(`${name}-color`, r.width / 2, r.depth / 2, true), normal = useTiled(`${name}-normal`, r.width / 2, r.depth / 2);
+  return <mesh receiveShadow position={[r.x, -0.08, r.z]}><boxGeometry args={[r.width, 0.16, r.depth]} /><meshStandardMaterial map={map} normalMap={normal} color={tint} roughness={roughness} /></mesh>;
 }
 
 /** Exterior edges become windows (or a railing on balconies); shared edges get a doorway. `cut` lowers walls for the overview. */
@@ -85,11 +101,13 @@ export function Apartment3D({ rooms, lights, onToggle, cut, night }: { rooms: Ro
   const [picked, setPicked] = useState<string | null>(null);
   return (
     <group onPointerMissed={() => setPicked(null)}>
+      {quality() === 'software' ? <hemisphereLight args={['#fff4e0', '#4a3f33', night ? 0.4 : 0.9]} /> : <Environment files="/assets/env/interior.hdr" environmentIntensity={night ? 0.35 : 0.8} />}
+      {quality() === 'high' && <ContactShadows position={[0, 0.012, 0]} scale={30} resolution={window.innerWidth >= 800 ? 1024 : 512} blur={1.8} opacity={0.55} far={1.2} frames={60} />}
       {rooms.map((r) => {
         const on = lights[r.id] ?? true;
         return (
           <group key={r.id}>
-            <mesh position={[r.x, -0.08, r.z]}><boxGeometry args={[r.width, 0.16, r.depth]} /><meshStandardMaterial color={FLOORS[r.type]} roughness={r.type === 'bathroom' ? 0.2 : 0.7} /></mesh>
+            <Floor r={r} />
             <Walls room={r} rooms={rooms} cut={cut} />
             <group position={[r.x, 0, r.z]}>
               {furnish(r).map((it, i) => <Furniture key={i} item={it} selected={picked === `${r.id}:${i}`} onSelect={() => setPicked(`${r.id}:${i}`)} />)}
@@ -140,4 +158,3 @@ export function Walk({ rooms, pad }: { rooms: Room[]; pad: React.RefObject<{ x: 
   return null;
 }
 
-['sofa', 'coffee_table', 'tv_unit', 'plant', 'bed', 'wardrobe', 'kitchen_counter', 'dining_table', 'bathtub', 'toilet', 'vanity', 'lounge_chair'].forEach((m) => typeof window !== 'undefined' && useGLTF.preload(`${M}${m}.glb`));

@@ -213,7 +213,11 @@ await step('3D: city -> building (canvas click) -> floor (canvas click) -> apart
   await anon.getByText('$450,000.00').waitFor();
 });
 await step('3D: GLB furniture loaded; light switches change the scene lights', async () => {
-  assert.ok((await meshCount(anon)) > 150, 'furniture meshes present');
+  // scanned furniture is merged into few meshes, so check the models were fetched and the room is populated
+  const fetched = await anon.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.endsWith('.glb')));
+  for (const name of ['real/sofa', 'real/coffee_table', 'models/bed']) assert.ok(fetched.some((n) => n.includes(name)), `${name} fetched`);
+  const meshes = await meshCount(anon);
+  assert.ok(meshes > 80, `furniture meshes present (${meshes})`);
   const living = sql("select id from rooms where type='living'");
   const before = (await lightIntensity(anon))[living];
   assert.ok(before > 0);

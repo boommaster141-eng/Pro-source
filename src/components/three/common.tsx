@@ -1,7 +1,7 @@
 'use client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, Stars } from '@react-three/drei';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { OrbitControls, useTexture } from '@react-three/drei';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 export type Vec = [number, number, number];
@@ -13,12 +13,28 @@ export function useWebgl() {
   return ok;
 }
 
+export type Quality = 'high' | 'phone' | 'software';
+/** Picks a render budget for the device. `?quality=high` (or phone, software) overrides it. */
+export function quality(): Quality {
+  if (typeof window === 'undefined') return 'high';
+  const forced = new URLSearchParams(window.location.search).get('quality');
+  if (forced === 'high' || forced === 'phone' || forced === 'software') return forced;
+  if (cached === null) {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    cached = /swiftshader|llvmpipe|software/i.test(info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return cached ? 'software' : window.innerWidth < 800 ? 'phone' : 'high';
+}
+let cached: boolean | null = null;
+
 export function Stage({ children, camera, fov = 50 }: { children: React.ReactNode; camera: Vec; fov?: number }) {
   const webgl = useWebgl();
   if (webgl === false) return <div className="grid h-full place-items-center p-6 text-center text-white/60">3D needs WebGL 2, which this browser or device has disabled.</div>;
   if (webgl === null) return null;
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ position: camera, fov, near: 0.1, far: 2500 }} gl={{ antialias: true }}
+    <Canvas shadows={quality() === 'high'} dpr={quality() === 'high' ? [1, 1.75] : quality() === 'phone' ? [1, 1.25] : 0.6} camera={{ position: camera, fov, near: 0.1, far: 2500 }} gl={{ antialias: true }}
       onCreated={({ gl, camera: cam, scene }) => { Object.assign(gl.domElement, { __three: { camera: cam, scene } }); }}>
       {children}
     </Canvas>
@@ -45,50 +61,91 @@ export function Rig({ position, target, look = false, autoRotate = false, min = 
   );
 }
 
-export function Atmosphere({ night, style }: { night: boolean; style: Style }) {
-  const day = { dubai: '#a9c8e8', milan: '#b7c9dc', rome: '#d8c9b0', tokyo: '#b9c6da', shanghai: '#aebfce' }[style];
-  const fog = night ? '#1a2250' : day;
+const HORIZON = { night: '#3a3550', day: '#c3d0dc' };
+
+/** Photographed sky (Poly Haven) used both as backdrop and as the light that glass and metal reflect. */
+function PhotoSky({ night }: { night: boolean }) {
+  const map = useTexture(`/assets/env/sky-${night ? 'dusk' : 'day'}.jpg`, (t) => { const x = t as THREE.Texture; x.mapping = THREE.EquirectangularReflectionMapping; x.colorSpace = THREE.SRGBColorSpace; });
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    scene.background = map; scene.environment = quality() === 'software' ? null : map;
+    scene.backgroundIntensity = night ? 0.6 : 1; scene.environmentIntensity = night ? 0.7 : 1;
+    return () => { scene.background = null; scene.environment = null; };
+  }, [scene, map, night]);
+  return null;
+}
+
+export function Atmosphere({ night }: { night: boolean; style: Style }) {
   return (
     <>
-      <color attach="background" args={[fog]} />
-      <fog attach="fog" args={[fog, 140, 620]} />
-      <Sky top={night ? '#02030a' : '#3f74b8'} mid={night ? '#14236a' : '#86afdc'} low={night ? '#8a6670' : '#f1e2c8'} />
-      <hemisphereLight args={[night ? '#4a5fa8' : '#ffffff', night ? '#0a0806' : '#8a7a62', night ? 0.8 : 1.3]} />
-      <directionalLight position={night ? [-40, 60, -30] : [60, 90, 40]} intensity={night ? 0.6 : 1.8} color={night ? '#9db4ff' : '#fff1d6'} />
-      {night && <Stars radius={600} depth={60} count={1800} factor={7} fade />}
+      <Suspense fallback={<color attach="background" args={[HORIZON[night ? 'night' : 'day']]} />}><PhotoSky night={night} /></Suspense>
+      <fog attach="fog" args={[HORIZON[night ? 'night' : 'day'], 220, 760]} />
+      <hemisphereLight args={[night ? '#5566a0' : '#dfeaff', night ? '#0a0806' : '#6a5c48', night ? 0.35 : 0.4]} />
+      <directionalLight position={night ? [-60, 40, -30] : [60, 90, 40]} intensity={night ? 0.7 : 2.4} color={night ? '#ffb48a' : '#fff0d0'} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
+        shadow-camera-left={-120} shadow-camera-right={120} shadow-camera-top={120} shadow-camera-bottom={-120} shadow-camera-far={350} />
     </>
   );
 }
 
 const rand = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-/** Canvas texture of a window grid; `lit` panes glow at night. */
-export function useWindows(base: string, night: boolean, cols: number, rows: number, seed = 7) {
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 512;
-    const g = c.getContext('2d')!; const r = rand(seed);
-    const glass = g.createLinearGradient(0, 0, 256, 0);
-    glass.addColorStop(0, night ? '#111a33' : base); glass.addColorStop(0.55, night ? '#1c2a52' : '#c3d6ee'); glass.addColorStop(1, night ? '#0c1226' : base);
-    g.fillStyle = glass; g.fillRect(0, 0, 256, 512);
-    for (let y = 0; y < 16; y++) {
-      const floorLit = r();
-      for (let x = 0; x < 16; x++) {
-        const lit = r() < (floorLit > 0.8 ? 0.8 : floorLit * 0.45);
-        g.fillStyle = night ? (lit ? (r() > 0.2 ? '#ffd9a0' : '#b8d2ff') : 'rgba(60,84,140,0.28)') : (lit ? 'rgba(235,244,255,0.75)' : 'rgba(40,64,100,0.45)');
-        g.fillRect(x * 16 + 2, y * 32 + 9, 12, 17);
+/** Facade maps: `map` is the glass and frame grid, `glow` the rooms lit after dark. One tile is 8 bays x 8 floors. */
+export function useFacade(base: string, seed = 7, stone = false) {
+  const maps = useMemo(() => {
+    const draw = (paint: (g: CanvasRenderingContext2D, r: () => number) => void) => {
+      const c = document.createElement('canvas'); c.width = c.height = 512;
+      paint(c.getContext('2d')!, rand(seed));
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      return t;
+    };
+    const pane = stone ? { x: 9, y: 7, w: 14, h: 20 } : { x: 1, y: 3, w: 30, h: 27 };
+    const map = draw((g, r) => {
+      g.fillStyle = stone ? base : '#2a2f38'; g.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        g.fillStyle = stone ? '#28303c' : base; g.fillRect(x * 32 + pane.x, y * 32 + pane.y, pane.w, pane.h);
+        g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,10,30'},${r() * 0.16})`; g.fillRect(x * 32 + pane.x, y * 32 + pane.y, pane.w, pane.h);
       }
-      g.fillStyle = night ? 'rgba(120,150,220,0.22)' : 'rgba(255,255,255,0.55)'; g.fillRect(0, y * 32, 256, 2);
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.set(cols / 8, rows / 16);
-    return t;
-  }, [base, night, cols, rows, seed]);
-  useEffect(() => () => tex.dispose(), [tex]);
-  return tex;
+      if (stone) for (let y = 0; y < 16; y++) { g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y * 32 + 29, 512, 2); }
+    });
+    const glow = draw((g, r) => {
+      g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 16; y++) { const floor = r(); for (let x = 0; x < 16; x++) {
+        if (r() > (floor > 0.85 ? 0.75 : 0.2)) continue;
+        const v = 0.35 + r() * 0.65; g.fillStyle = r() > 0.2 ? `rgba(255,196,120,${v})` : `rgba(190,214,255,${v})`;
+        g.fillRect(x * 32 + pane.x + 1, y * 32 + pane.y + 2, pane.w - 2, pane.h * (0.5 + r() * 0.4));
+      } }
+    });
+    return { map, glow };
+  }, [base, seed, stone]);
+  useEffect(() => () => { maps.map.dispose(); maps.glow.dispose(); }, [maps]);
+  return maps;
+}
+
+/** Keeps windows about 3 m wide on every instanced building, whatever its size; roofs stay plain. */
+const metricUv = (shader: { vertexShader: string }) => {
+  shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+  #if defined(USE_INSTANCING) && defined(USE_MAP)
+    float wide = abs(normal.x) > 0.5 ? length(instanceMatrix[2].xyz) : length(instanceMatrix[0].xyz);
+    vec2 metric = abs(normal.y) > 0.5 ? vec2(0.001) : uv * vec2(wide, length(instanceMatrix[1].xyz)) / 48.0;
+    vMapUv = metric;
+    #ifdef USE_EMISSIVEMAP
+      vEmissiveMapUv = metric;
+    #endif
+  #endif`);
+};
+
+/** Tiled CC0 texture at a given repeat. */
+export function useTiled(name: string, x: number, y = x, color = false) {
+  const source = useTexture(`/assets/tex/${name}.jpg`);
+  return useMemo(() => {
+    const t = source.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(x, y); t.anisotropy = 8;
+    if (color) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+  }, [source, x, y, color]);
 }
 
 const PALETTE: Record<Style, { tone: string; min: number; max: number }> = {
-  dubai: { tone: '#8ea3bd', min: 12, max: 55 }, milan: { tone: '#b9b1a4', min: 6, max: 26 }, rome: { tone: '#c49a74', min: 4, max: 12 },
+  dubai: { tone: '#7f9bb8', min: 12, max: 55 }, milan: { tone: '#b9b1a4', min: 6, max: 26 }, rome: { tone: '#c49a74', min: 4, max: 12 },
   tokyo: { tone: '#8b93a3', min: 8, max: 38 }, shanghai: { tone: '#7f97ad', min: 12, max: 50 },
 };
 
@@ -102,21 +159,11 @@ function Instances({ items, children }: { items: Box[]; children: React.ReactNod
     ref.current!.instanceMatrix.needsUpdate = true;
   }, [items]);
   return (
-    <instancedMesh key={items.length} ref={ref} args={[undefined, undefined, items.length]} raycast={() => null} frustumCulled={false}>
+    <instancedMesh castShadow receiveShadow key={items.length} ref={ref} args={[undefined, undefined, items.length]} raycast={() => null} frustumCulled={false}>
       <boxGeometry />
       {children}
     </instancedMesh>
   );
-}
-
-/** Soft vertical fade used for light reflections on water. */
-function useStreak() {
-  return useMemo(() => {
-    const c = document.createElement('canvas'); c.width = 32; c.height = 128;
-    const g = c.getContext('2d')!; const r = rand(5);
-    for (let y = 0; y < 128; y += 3) { const a = (1 - y / 128) * (0.35 + r() * 0.65); const w = 8 + r() * 22; g.fillStyle = `rgba(255,214,150,${a})`; g.fillRect((32 - w) / 2, y, w, 1.5); }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  }, []);
 }
 
 /** Unclickable background skyline. It is scenery and never represents a listing. */
@@ -125,7 +172,7 @@ function Backdrop({ style, night }: { style: Style; night: boolean }) {
   const waterfront = style === 'dubai' || style === 'shanghai';
   const city = useMemo(() => {
     const r = rand(style.length * 991 + style.charCodeAt(0));
-    const bodies: Box[] = [], trims: Box[] = [], masts: Box[] = [], front: { x: number; z: number; w: number }[] = [];
+    const bodies: Box[] = [], trims: Box[] = [], masts: Box[] = [];
     for (let i = 0; i < 300; i++) {
       const a = r() * Math.PI * 2, dist = 82 + r() * 180;
       const x = Math.cos(a) * dist, z = Math.sin(a) * dist, w = 5 + r() * 7, d = 5 + r() * 7, turn = r() > 0.7 ? r() * Math.PI : 0;
@@ -143,42 +190,21 @@ function Backdrop({ style, night }: { style: Style; night: boolean }) {
         masts.push({ x, y: top + h * 0.07, z, w: 0.3, d: 0.3, h: h * 0.14, turn });
       }
       trims.push({ x, y: top + 0.15, z, w: tw + 0.2, d: td + 0.2, h: 0.3, turn });
-      if (z > 30) front.push({ x, z, w });
     }
-    return { bodies, trims, masts, front };
+    return { bodies, trims, masts };
   }, [style, p.min, p.max, waterfront]);
-  const tex = useWindows(p.tone, night, 8, 16, 11);
-  const streak = useStreak();
+  const stone = style === 'rome' || style === 'milan';
+  const facade = useFacade(p.tone, 11, stone);
   return (
     <>
-      <Instances items={city.bodies}><meshStandardMaterial map={tex} emissiveMap={tex} emissive={night ? '#ffffff' : '#000000'} emissiveIntensity={0.85} roughness={0.3} metalness={0.3} /></Instances>
-      <Instances items={city.trims}><meshBasicMaterial color={night ? '#a98d52' : '#e7e2d6'} /></Instances>
-      <Instances items={city.masts}><meshBasicMaterial color={night ? '#ffd98a' : '#9aa3b2'} /></Instances>
-      {waterfront && night && Array.from({ length: 70 }, (_, i) => (
-        <mesh key={i} raycast={() => null} position={[((i * 47) % 240) - 120, 0.08, 98 + ((i * 13) % 22)]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[1.2 + (i % 4) * 0.9, 22 + ((i * 7) % 30)]} />
-          <meshBasicMaterial map={streak} transparent opacity={0.55} depthWrite={false} blending={THREE.AdditiveBlending} color={i % 4 === 0 ? '#8fb4ff' : '#ffffff'} />
-        </mesh>
-      ))}
+      <Instances items={city.bodies}><meshStandardMaterial map={facade.map} emissiveMap={facade.glow} emissive={night ? '#ffffff' : '#000000'} emissiveIntensity={1.3} roughness={stone ? 0.75 : 0.08} metalness={stone ? 0.05 : 0.85} onBeforeCompile={metricUv} /></Instances>
+      <Instances items={city.trims}><meshStandardMaterial color={stone ? '#b8aa92' : '#8d939c'} metalness={0.7} roughness={0.35} /></Instances>
+      <Instances items={city.masts}><meshStandardMaterial color="#aeb4be" metalness={0.9} roughness={0.25} /></Instances>
     </>
   );
 }
 
-/** Gradient sky dome: deep blue overhead, warm light at the horizon. */
-function Sky({ top, mid, low }: { top: string; mid: string; low: string }) {
-  const uniforms = useMemo(() => ({ top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() } }), []);
-  uniforms.top.value.set(top); uniforms.mid.value.set(mid); uniforms.low.value.set(low);
-  return (
-    <mesh raycast={() => null} renderOrder={-1} frustumCulled={false}>
-      <sphereGeometry args={[900, 32, 20]} />
-      <shaderMaterial side={THREE.BackSide} depthWrite={false} fog={false} uniforms={uniforms}
-        vertexShader="varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }"
-        fragmentShader={'uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying float h; void main(){ float t = max(h,0.0); vec3 c = mix(low, mid, smoothstep(0.0,0.09,t)); c = mix(c, top, smoothstep(0.09,0.45,t)); gl_FragColor = vec4(c,1.0);\n#include <colorspace_fragment>\n }'} />
-    </mesh>
-  );
-}
-
-const M = ({ c, night, glow = 0.15 }: { c: string; night: boolean; glow?: number }) => <meshStandardMaterial color={c} emissive={c} emissiveIntensity={night ? glow : 0} roughness={0.45} metalness={0.35} />;
+const M = ({ c, night, glow = 0.15 }: { c: string; night: boolean; glow?: number }) => <meshStandardMaterial color={c} emissive={c} emissiveIntensity={night ? glow : 0} roughness={0.22} metalness={0.75} />;
 
 /** Original, simplified silhouettes that give each destination its character. */
 function Landmarks({ style, night }: { style: Style; night: boolean }) {
@@ -230,21 +256,32 @@ function Landmarks({ style, night }: { style: Style; night: boolean }) {
 /** Street lamps along the road grid. */
 function Lamps() {
   const positions = useMemo(() => new Float32Array([-70, -23, 23, 70].flatMap((v) => Array.from({ length: 30 }, (_, i) => -72 + i * 5).flatMap((t) => [v + 2.4, 0.9, t, t, 0.9, v + 2.4]))), []);
-  return <points raycast={() => null}><bufferGeometry><bufferAttribute attach="attributes-position" args={[positions, 3]} /></bufferGeometry><pointsMaterial color="#ffd48a" size={1.1} sizeAttenuation transparent opacity={0.9} /></points>;
+  return <points raycast={() => null}><bufferGeometry><bufferAttribute attach="attributes-position" args={[positions, 3]} /></bufferGeometry><pointsMaterial color="#ffd48a" size={0.6} sizeAttenuation transparent opacity={0.9} /></points>;
+}
+
+function Water({ night }: { night: boolean }) {
+  const normal = useTiled('water-normal', 40, 12);
+  useFrame((_, dt) => { normal.offset.x += dt * 0.012; normal.offset.y += dt * 0.008; });
+  return <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 180]}><planeGeometry args={[800, 190]} /><meshStandardMaterial color={night ? '#1a2a44' : '#3f7288'} normalMap={normal} normalScale={[0.6, 0.6]} roughness={0.08} metalness={0.95} /></mesh>;
+}
+
+function Ground({ style, night }: { style: Style; night: boolean }) {
+  const map = useTiled('paving-color', 200, 200, true), normal = useTiled('paving-normal', 200);
+  const tint = night ? '#2a2c36' : style === 'dubai' ? '#f0dcb8' : style === 'rome' ? '#d9bd98' : '#b9bcc2';
+  return <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}><circleGeometry args={[800, 64]} /><meshStandardMaterial map={map} normalMap={normal} color={tint} roughness={0.95} envMapIntensity={0.4} /></mesh>;
 }
 
 export function Scenery({ style, night }: { style: Style; night: boolean }) {
   const waterfront = style === 'dubai' || style === 'shanghai';
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}><circleGeometry args={[600, 64]} /><meshStandardMaterial color={night ? '#0a0d15' : style === 'dubai' ? '#cdb892' : style === 'rome' ? '#a9916f' : '#767c86'} roughness={1} /></mesh>
-      {waterfront && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 180]}><planeGeometry args={[800, 190]} /><meshStandardMaterial color={night ? '#081a35' : '#2f7fa8'} roughness={0.15} metalness={0.6} /></mesh>}
-      {[-70, -23, 23, 70].map((v) => (
-        <group key={v}>
-          <mesh position={[v, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[4, 150]} /><meshStandardMaterial color={night ? '#1b1d2b' : '#3d414b'} emissive="#c9a961" emissiveIntensity={night ? 0.12 : 0} /></mesh>
-          <mesh position={[0, 0.03, v]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[150, 4]} /><meshStandardMaterial color={night ? '#1b1d2b' : '#3d414b'} emissive="#c9a961" emissiveIntensity={night ? 0.12 : 0} /></mesh>
-        </group>
-      ))}
+      <Suspense fallback={null}>
+        <Ground style={style} night={night} />
+        {waterfront && <Water night={night} />}
+      </Suspense>
+      {[-70, -23, 23, 70].flatMap((v) => [[v, 0, 6, 150], [0, v, 150, 6]].map(([x, z, w, d], i) => (
+        <mesh receiveShadow key={`${v}-${i}`} position={[x, 0.02 + i * 0.01, z]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={night ? '#14151c' : '#3a3d44'} roughness={0.7} emissive="#c9883f" emissiveIntensity={night ? 0.06 : 0} /></mesh>
+      )))}
       {night && <Lamps />}
       <Backdrop style={style} night={night} />
       <Landmarks style={style} night={night} />
