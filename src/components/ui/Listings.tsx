@@ -8,7 +8,7 @@ import { EmptyState } from './Empty';
 export const publicMedia = (path: string) => `${site.supabaseUrl}/storage/v1/object/public/property-media/${path}`;
 
 export type Filters = { destination?: string; q?: string; type?: string; sort?: string; exclude?: string; limit?: number };
-type Unit = { price: number | null; availability: string; bedrooms: number; area_sqm: number };
+type Unit = { price: number | null; selling_price: number | null; availability: string; bedrooms: number; area_sqm: number };
 export type Listing = {
   id: string; title: string; address: string; currency: string; total_valuation: number | null; property_type: string; destination_slug: string;
   destinations: { name: string } | null; property_assets: { kind: string; storage_path: string }[]; buildings: { floors: { apartments: Unit[] }[] }[];
@@ -19,7 +19,7 @@ export async function fetchListings({ destination, q, type, sort, exclude, limit
   if (!isConfigured) return [];
   try {
     let query = (await serverDb()).from('properties')
-      .select('id,title,address,currency,total_valuation,property_type,destination_slug,destinations(name),property_assets(kind,storage_path),buildings(floors(apartments(price,availability,bedrooms,area_sqm)))')
+      .select('id,title,address,currency,total_valuation,property_type,destination_slug,destinations(name),property_assets(kind,storage_path),buildings(floors(apartments(price,selling_price,availability,bedrooms,area_sqm)))')
       .eq('status', 'approved');
     query = sort === 'name' ? query.order('title') : sort?.startsWith('value') ? query.order('total_valuation', { ascending: sort === 'value-asc', nullsFirst: false }) : query.order('created_at', { ascending: false });
     if (destination) query = query.eq('destination_slug', destination);
@@ -37,7 +37,7 @@ export function PropertyCard({ p }: { p: Listing }) {
   const image = p.property_assets?.find((a) => a.kind === 'image');
   const units = p.buildings?.flatMap((b) => b.floors.flatMap((f) => f.apartments)) ?? [];
   const open = units.filter((u) => u.availability === 'available');
-  const prices = open.map((u) => Number(u.price)).filter((n) => n > 0);
+  const prices = open.map((u) => Number(u.selling_price ?? u.price)).filter((n) => n > 0);
   const beds = open.map((u) => u.bedrooms);
   const range = beds.length ? (Math.min(...beds) === Math.max(...beds) ? `${beds[0]}` : `${Math.min(...beds)}–${Math.max(...beds)}`) : '—';
   return (

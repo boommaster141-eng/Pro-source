@@ -1,10 +1,10 @@
 'use client';
-import Link from 'next/link';
 import { db } from '@/lib/supabase';
 import { date, money } from '@/lib/format';
 import { Form } from '@/components/ui/Form';
-import { Act, Badge, Bars, Card, CsvButton, Loaded, Shell, Stat, Table, must, rpc, uid, useLoad, type Row } from './kit';
+import { Act, Badge, Card, CsvButton, Loaded, Shell, Stat, Table, must, rpc, uid, useLoad, type Row } from './kit';
 import { Kyc, Notifications, Profile, SalesOffers, Support } from './shared';
+import { Holdings, InvestorOverview, Returns } from './engines';
 
 async function portfolio() {
   const me = await uid();
@@ -19,56 +19,6 @@ async function portfolio() {
   ]) as Row[][];
   return { holdings, wallets, tx, apps, rent, kyc: kyc[0]?.status ?? 'not submitted', unread: notes.length };
 }
-const value = (h: Row) => h.units * Number(h.investment_offers?.unit_price ?? 0);
-/** Totals are never added across currencies. */
-const byCurrency = (rows: Row[], amount: (r: Row) => number, currency: (r: Row) => string) => {
-  const m = new Map<string, number>();
-  rows.forEach((r) => m.set(currency(r), (m.get(currency(r)) ?? 0) + amount(r)));
-  return [...m].map(([c, v]) => money(v, c)).join(' · ') || money(0);
-};
-
-function Overview() {
-  const q = useLoad(portfolio);
-  return (
-    <Loaded q={q}>{(d) => {
-      const months = new Map<string, number>();
-      [...d.tx].reverse().forEach((t) => { const k = `${t.created_at.slice(0, 7)} ${t.currency} ${t.type}`; months.set(k, (months.get(k) ?? 0) + Number(t.amount)); });
-      return (
-        <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Portfolio (at unit price)" value={byCurrency(d.holdings, value, (h) => h.investment_offers?.currency ?? 'USD')} hint="Not a market valuation · sandbox" />
-            <Stat label="Available balance" value={byCurrency(d.wallets, (w) => Number(w.balance), (w) => w.currency)} hint="Test funds" />
-            <Stat label="Rental income recorded" value={byCurrency(d.rent, (r) => Number(r.amount), (r) => r.currency)} />
-            <Stat label="KYC status" value={<Badge v={d.kyc} />} hint={`${d.unread} unread notifications`} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Card title="Allocation by property"><Bars data={d.holdings.map((h) => [`${h.investment_offers?.properties?.title ?? 'Property'} (${h.investment_offers?.currency})`, value(h)])} format={(n) => n.toLocaleString('en')} /></Card>
-            <Card title="Cash activity by month"><Bars data={[...months]} format={(n) => n.toLocaleString('en')} /></Card>
-          </div>
-        </>
-      );
-    }}</Loaded>
-  );
-}
-
-function Holdings() {
-  const q = useLoad(portfolio);
-  return (
-    <Loaded q={q}>{(d) => {
-      const rows = d.holdings.map((h) => ({ property: h.investment_offers?.properties?.title, property_code: h.investment_offers?.properties?.code, offer: h.investment_offers?.title, units: h.units, eligible_units: h.investment_offers?.total_units, unit_price: h.investment_offers?.unit_price, currency: h.investment_offers?.currency, updated: h.updated_at, legal_title: 'No - allocation record only', mode: 'SANDBOX' }));
-      return (
-        <Card title="Unit holdings" action={<span className="flex gap-2"><CsvButton name="holdings-statement.csv" rows={rows} /><button className="btn-ghost !py-1 text-xs" onClick={() => window.print()}>Print / PDF</button></span>}>
-          <p className="mb-3 text-xs text-gold">Ownership records show allocated units only. They are not legal title to any property.</p>
-          <Table rows={d.holdings} empty="No units allocated yet." cols={[
-            ['Property', (h) => h.investment_offers?.properties?.title ?? '—'], ['Offer', (h) => h.investment_offers?.title], ['Units', (h) => `${h.units} of ${h.investment_offers?.total_units}`],
-            ['Share of eligible', (h) => `${((100 * h.units) / h.investment_offers?.total_units).toFixed(2)}%`], ['At unit price', (h) => money(value(h), h.investment_offers?.currency)],
-            ['', (h) => <Link className="text-gold underline" href={`/properties/${h.investment_offers?.property_id}`}>View</Link>]]} />
-        </Card>
-      );
-    }}</Loaded>
-  );
-}
-
 function Invest() {
   const q = useLoad(async () => must(db().from('investment_offers').select('*,properties(title,legal_structure)').eq('status', 'open')) as Promise<Row[]>);
   return (
@@ -150,17 +100,18 @@ function Rental() {
 
 export function InvestorDashboard() {
   return <Shell title="Investor" tabs={[
-    { key: 'overview', label: 'Overview', render: () => <Overview /> },
-    { key: 'holdings', label: 'My properties & units', render: () => <Holdings /> },
-    { key: 'invest', label: 'Open offers', render: () => <Invest /> },
-    { key: 'applications', label: 'Applications', render: () => <Applications /> },
-    { key: 'wallet', label: 'Wallet', render: () => <Wallet /> },
-    { key: 'history', label: 'Transactions', render: () => <History /> },
-    { key: 'rental', label: 'Rental income', render: () => <Rental /> },
-    { key: 'offers', label: 'Purchase offers', render: () => <SalesOffers as="buyer" /> },
-    { key: 'kyc', label: 'KYC', render: () => <Kyc /> },
-    { key: 'notifications', label: 'Notifications', render: () => <Notifications /> },
-    { key: 'support', label: 'Support', render: () => <Support /> },
-    { key: 'profile', label: 'Profile', render: () => <Profile /> },
+    { key: 'overview', group: 'Portfolio', label: 'Overview', render: () => <InvestorOverview /> },
+    { key: 'holdings', group: 'Portfolio', label: 'My properties & units', render: () => <Holdings /> },
+    { key: 'returns', group: 'Portfolio', label: 'Returns & scenarios', render: () => <Returns /> },
+    { key: 'invest', group: 'Invest', label: 'Open offers', render: () => <Invest /> },
+    { key: 'applications', group: 'Invest', label: 'Applications', render: () => <Applications /> },
+    { key: 'wallet', group: 'Sandbox money', label: 'Wallet', render: () => <Wallet /> },
+    { key: 'history', group: 'Sandbox money', label: 'Transactions', render: () => <History /> },
+    { key: 'rental', group: 'Portfolio', label: 'Rental income', render: () => <Rental /> },
+    { key: 'offers', group: 'Invest', label: 'Purchase offers', render: () => <SalesOffers as="buyer" /> },
+    { key: 'kyc', group: 'Account', label: 'KYC', render: () => <Kyc /> },
+    { key: 'notifications', group: 'Account', label: 'Notifications', render: () => <Notifications /> },
+    { key: 'support', group: 'Account', label: 'Support', render: () => <Support /> },
+    { key: 'profile', group: 'Account', label: 'Profile', render: () => <Profile /> },
   ]} />;
 }

@@ -3,27 +3,8 @@ import { db } from '@/lib/supabase';
 import { date, money } from '@/lib/format';
 import { Badge, Card, Loaded, Shell, Stat, Table, must, openPrivate, rpc, uid, useLoad, Act, type Row, type Tab } from './kit';
 import { PropertyList } from './properties';
+import { ListerOverview, ListerPricing } from './engines';
 import { Kyc, Leads, Notifications, Profile, SalesOffers, Support } from './shared';
-
-function Overview() {
-  const q = useLoad(async () => {
-    const [interest, props, me] = await Promise.all([
-      rpc('property_interest', {}),
-      must(db().from('properties').select('id,status').eq('owner_id', await uid())),
-      must(db().from('users').select('status').eq('id', await uid()).single()),
-    ]) as [Row[], Row[], Row];
-    return { interest, props, status: me.status as string };
-  });
-  return (
-    <Loaded q={q}>{(d) => (
-      <>
-        {d.status !== 'approved' && <p className="rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">Your account is {d.status}. An administrator must approve it before you can create listings.</p>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{['draft', 'submitted', 'approved', 'rejected'].map((s) => <Stat key={s} label={s} value={d.props.filter((p) => p.status === s).length} />)}</div>
-        <Card title="Interest by property"><p className="mb-2 text-xs text-white/50">Investor identities are not disclosed.</p><Table rows={d.interest} cols={[['Property', (r) => r.title], ['Enquiries', (r) => r.enquiries], ['Applications', (r) => r.applications], ['Units requested', (r) => r.units_requested], ['Purchase offers', (r) => r.sales_offers]]} /></Card>
-      </>
-    )}</Loaded>
-  );
-}
 
 function Commissions() {
   const q = useLoad(async () => must(db().from('seller_commissions').select('*,sales_offers(amount,properties(title))').eq('seller_id', await uid()).order('created_at', { ascending: false })) as Promise<Row[]>);
@@ -36,31 +17,33 @@ function Documents() {
 }
 
 const common: Tab[] = [
-  { key: 'kyc', label: 'KYC', render: () => <Kyc /> },
-  { key: 'notifications', label: 'Notifications', render: () => <Notifications /> },
-  { key: 'support', label: 'Support', render: () => <Support /> },
-  { key: 'profile', label: 'Profile', render: () => <Profile /> },
+  { key: 'kyc', group: 'Account', label: 'KYC', render: () => <Kyc /> },
+  { key: 'notifications', group: 'Account', label: 'Notifications', render: () => <Notifications /> },
+  { key: 'support', group: 'Account', label: 'Support', render: () => <Support /> },
+  { key: 'profile', group: 'Account', label: 'Profile', render: () => <Profile /> },
 ];
 
 export function OwnerDashboard() {
   return <Shell title="Property owner" tabs={[
-    { key: 'overview', label: 'Overview', render: () => <Overview /> },
-    { key: 'properties', label: 'My properties', render: () => <PropertyList /> },
-    { key: 'enquiries', label: 'Enquiries', render: () => <Leads /> },
-    { key: 'offers', label: 'Purchase offers', render: () => <SalesOffers as="lister" /> },
+    { key: 'overview', group: 'Dashboard', label: 'Overview', render: () => <ListerOverview /> },
+    { key: 'properties', group: 'Listings', label: 'My properties', render: () => <PropertyList /> },
+    { key: 'pricing', group: 'Listings', label: 'Pricing & valuations', render: () => <ListerPricing /> },
+    { key: 'enquiries', group: 'Deals', label: 'Enquiries', render: () => <Leads /> },
+    { key: 'offers', group: 'Deals', label: 'Purchase offers', render: () => <SalesOffers as="lister" /> },
     ...common,
   ]} />;
 }
 
 export function SellerDashboard() {
   return <Shell title="Seller / Broker" tabs={[
-    { key: 'overview', label: 'Overview', render: () => <Overview /> },
-    { key: 'properties', label: 'My listings', render: () => <PropertyList /> },
-    { key: 'leads', label: 'Enquiries & leads', render: () => <Leads /> },
-    { key: 'offers', label: 'Offers & negotiation', render: () => <SalesOffers as="lister" /> },
-    { key: 'sales', label: 'Sales history', render: () => <SalesOffers as="lister" acceptedOnly /> },
-    { key: 'commissions', label: 'Commissions', render: () => <Commissions /> },
-    { key: 'documents', label: 'Documents', render: () => <Documents /> },
+    { key: 'overview', group: 'Dashboard', label: 'Overview', render: () => <ListerOverview /> },
+    { key: 'properties', group: 'Listings', label: 'My listings', render: () => <PropertyList /> },
+    { key: 'pricing', group: 'Listings', label: 'Pricing & valuations', render: () => <ListerPricing /> },
+    { key: 'leads', group: 'Deals', label: 'Enquiries & leads', render: () => <Leads /> },
+    { key: 'offers', group: 'Deals', label: 'Offers & negotiation', render: () => <SalesOffers as="lister" /> },
+    { key: 'sales', group: 'Deals', label: 'Sales history', render: () => <SalesOffers as="lister" acceptedOnly /> },
+    { key: 'commissions', group: 'Deals', label: 'Commissions', render: () => <Commissions /> },
+    { key: 'documents', group: 'Listings', label: 'Documents', render: () => <Documents /> },
     ...common,
   ]} />;
 }

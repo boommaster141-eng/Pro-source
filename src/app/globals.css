@@ -23,6 +23,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
   .btn-primary { @apply bg-royal text-white hover:bg-blue-500; box-shadow: 0 10px 30px -14px rgba(47,85,232,.95); }
   .btn-gold { @apply text-black hover:brightness-110; background: linear-gradient(135deg, #ecd9a4, #c6a355); box-shadow: 0 10px 30px -16px rgba(208,176,106,.9); }
   .btn-ghost { @apply border border-white/20 text-white/90 hover:border-white/40 hover:bg-white/10; }
+  .panel { @apply rounded-2xl border border-white/10; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); }
   .input { @apply w-full min-w-0 rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-royal focus:ring-4 focus:ring-royal/20 placeholder:text-white/35; }
   .eyebrow { @apply text-[11px] font-medium uppercase tracking-[0.28em] text-gold; }
   .title { @apply mt-3 text-4xl leading-[1.08] sm:text-5xl; }
@@ -42,3 +43,15 @@ option { background: #0b0e18; }
 @keyframes hero-push { from { transform: scale(1); } to { transform: scale(1.12); } }
 .hero-photo { animation: hero-push 28s ease-in-out infinite alternate; transform-origin: 64% 40%; }
 @media (prefers-reduced-motion: reduce) { .hero-photo { animation: none; } }
+
+body:has(.app-shell) footer { display: none; }
+.app-shell { min-height: calc(100svh - 4.5rem); }
+/* dashboard tables become labelled cards on phones */
+@media (max-width: 639px) {
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table thead { display: none; }
+  .stack-table tr { border: 1px solid rgba(255,255,255,.1); border-radius: .75rem; margin-bottom: .75rem; padding: .25rem 0; }
+  .stack-table td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .35rem .75rem; text-align: right; overflow-wrap: anywhere; }
+  .stack-table td::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.45); }
+  .stack-table td:empty { display: none; }
+}

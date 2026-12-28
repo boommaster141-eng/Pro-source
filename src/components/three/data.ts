@@ -2,7 +2,7 @@ import { db } from '@/lib/supabase';
 import { site } from '@/config/site';
 
 export type Room = { id: string; name: string; type: 'living' | 'bedroom' | 'kitchen' | 'bathroom' | 'balcony' | 'other'; x: number; z: number; width: number; depth: number };
-export type Apartment = { id: string; unit_number: string; area_sqm: number; bedrooms: number; bathrooms: number; price: number | null; availability: string; specifications: string; rooms: Room[] };
+export type Apartment = { id: string; unit_number: string; area_sqm: number; bedrooms: number; bathrooms: number; price: number | null; selling_price: number | null; availability: string; specifications: string; rooms: Room[] };
 export type Floor = { id: string; level: number; label: string; apartments: Apartment[] };
 export type Building = { id: string; name: string; pos_x: number; pos_z: number; width: number; depth: number; style: 'glass' | 'stone' | 'residential'; floors: Floor[] };
 export type Asset = { id: string; apartment_id: string | null; kind: 'image' | 'model_glb' | 'panorama'; storage_path: string; title: string; licence: string };

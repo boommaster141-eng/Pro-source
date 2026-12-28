@@ -5,6 +5,7 @@ import { Form } from '@/components/ui/Form';
 import { Act, Badge, Bars, Card, CsvButton, Loaded, Shell, Stat, Table, must, openPrivate, rpc, useLoad, type Row, type Tab } from './kit';
 import { PropertyList } from './properties';
 import { Leads, Profile, Support } from './shared';
+import { AdminOverview, Portfolios, Pricing, Valuations } from './engines';
 
 const rows = (table: string, select = '*', order = 'created_at') => must(db().from(table).select(select).order(order, { ascending: false }).limit(500)) as unknown as Promise<Row[]>;
 const who = (r: Row) => r.users?.email ?? r.users?.phone ?? '—';
@@ -13,18 +14,6 @@ const who = (r: Row) => r.users?.email ?? r.users?.phone ?? '—';
 function List({ load, cols, csv, deps = [] }: { load: () => Promise<Row[]>; cols: (reload: () => void) => [string, (r: Row) => React.ReactNode][]; csv?: string; deps?: unknown[] }) {
   const q = useLoad(load, deps);
   return <Card action={csv ? <CsvButton name={csv} rows={(q.data ?? []).map(({ users: _u, ...r }) => r)} /> : undefined}><Loaded q={q}>{(d) => <Table rows={d} cols={cols(q.reload)} />}</Loaded></Card>;
-}
-
-function Overview() {
-  const q = useLoad(async () => rpc('admin_report', {}) as unknown as Promise<Row>);
-  return (
-    <Loaded q={q}>{(d) => (
-      <>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{Object.entries(d.pending as Record<string, number>).map(([k, v]) => <Stat key={k} label={`Pending ${k}`} value={v} />)}</div>
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">{(['users_by_role', 'properties_by_status', 'applications_by_status'] as const).map((k) => <Card key={k} title={k.replace(/_/g, ' ')}><Bars data={Object.entries(d[k] as Record<string, number>)} /></Card>)}</div>
-      </>
-    )}</Loaded>
-  );
 }
 
 const Users = ({ role }: { role: string }) => (
@@ -161,28 +150,31 @@ const Audit = () => <List csv="audit.csv" load={() => rows('audit_logs')} cols={
 export function AdminDashboard({ role, perms }: { role: string; perms: string[] }) {
   const can = (p: string) => role === 'super_admin' || perms.includes(p);
   const all: [boolean, Tab][] = [
-    [can('reports.read'), { key: 'overview', label: 'Overview & reports', render: () => <Overview /> }],
-    [can('users.manage'), { key: 'investors', label: 'Investors', render: () => <Users role="investor" /> }],
-    [can('users.manage'), { key: 'owners', label: 'Owners', render: () => <Users role="owner" /> }],
-    [can('users.manage'), { key: 'sellers', label: 'Sellers', render: () => <Users role="seller" /> }],
-    [role === 'super_admin', { key: 'staff', label: 'Staff & permissions', render: () => <Staff /> }],
-    [can('kyc.review'), { key: 'kyc', label: 'KYC verification', render: () => <KycReview /> }],
-    [can('properties.review'), { key: 'properties', label: 'Properties, buildings & assets', render: () => <PropertyList admin /> }],
-    [can('offers.manage'), { key: 'offers', label: 'Token offers', render: () => <Offers /> }],
-    [can('applications.review'), { key: 'applications', label: 'Applications', render: () => <Applications /> }],
-    [can('applications.review'), { key: 'allocations', label: 'Token allocations', render: () => <Allocations /> }],
-    [can('wallet.manage'), { key: 'wallets', label: 'Wallets', render: () => <Wallets /> }],
-    [can('wallet.manage'), { key: 'deposits', label: 'Deposit requests', render: () => <Requests table="payment_requests" fn="review_deposit" label="deposits" /> }],
-    [can('wallet.manage'), { key: 'withdrawals', label: 'Withdrawals', render: () => <Requests table="withdrawal_requests" fn="review_withdrawal" label="withdrawals" /> }],
-    [can('wallet.manage'), { key: 'transactions', label: 'Transactions', render: () => <Transactions /> }],
-    [can('commissions.manage'), { key: 'commissions', label: 'Commissions', render: () => <Commissions /> }],
-    [can('support.manage'), { key: 'enquiries', label: 'Enquiries', render: () => <Leads staff /> }],
-    [can('support.manage'), { key: 'support', label: 'Support tickets', render: () => <Support staff /> }],
-    [can('support.manage'), { key: 'notify', label: 'Notifications', render: () => <Notify /> }],
-    [can('content.manage'), { key: 'content', label: 'Website content', render: () => <ContentAdmin /> }],
-    [can('settings.manage'), { key: 'settings', label: 'System settings', render: () => <Settings /> }],
-    [can('audit.read'), { key: 'audit', label: 'Audit logs', render: () => <Audit /> }],
-    [true, { key: 'profile', label: 'My profile', render: () => <Profile /> }],
+    [can('reports.read'), { group: 'Dashboard', key: 'overview', label: 'Overview & reports', render: () => <AdminOverview can={can} /> }],
+    [can('users.manage'), { group: 'People', key: 'investors', label: 'Investors', render: () => <Users role="investor" /> }],
+    [can('users.manage'), { group: 'People', key: 'owners', label: 'Owners', render: () => <Users role="owner" /> }],
+    [can('users.manage'), { group: 'People', key: 'sellers', label: 'Sellers', render: () => <Users role="seller" /> }],
+    [role === 'super_admin', { group: 'People', key: 'staff', label: 'Staff & permissions', render: () => <Staff /> }],
+    [can('kyc.review'), { group: 'People', key: 'kyc', label: 'KYC verification', render: () => <KycReview /> }],
+    [can('properties.review'), { group: 'Assets & pricing', key: 'properties', label: 'Properties, buildings & assets', render: () => <PropertyList admin /> }],
+    [can('properties.review') || can('offers.manage'), { group: 'Assets & pricing', key: 'pricing', label: 'Pricing', render: () => <Pricing apartments={can('properties.review')} offers={can('offers.manage')} /> }],
+    [can('properties.review') || can('offers.manage'), { group: 'Assets & pricing', key: 'valuations', label: 'Valuations', render: () => <Valuations record={can('properties.review')} share={can('offers.manage')} /> }],
+    [can('reports.read'), { group: 'Investments', key: 'portfolios', label: 'Portfolio totals', render: () => <Portfolios /> }],
+    [can('offers.manage'), { group: 'Investments', key: 'offers', label: 'Token offers', render: () => <Offers /> }],
+    [can('applications.review'), { group: 'Investments', key: 'applications', label: 'Applications', render: () => <Applications /> }],
+    [can('applications.review'), { group: 'Investments', key: 'allocations', label: 'Token allocations', render: () => <Allocations /> }],
+    [can('wallet.manage'), { group: 'Sandbox money', key: 'wallets', label: 'Wallets', render: () => <Wallets /> }],
+    [can('wallet.manage'), { group: 'Sandbox money', key: 'deposits', label: 'Deposit requests', render: () => <Requests table="payment_requests" fn="review_deposit" label="deposits" /> }],
+    [can('wallet.manage'), { group: 'Sandbox money', key: 'withdrawals', label: 'Withdrawals', render: () => <Requests table="withdrawal_requests" fn="review_withdrawal" label="withdrawals" /> }],
+    [can('wallet.manage'), { group: 'Sandbox money', key: 'transactions', label: 'Transactions', render: () => <Transactions /> }],
+    [can('commissions.manage'), { group: 'Sandbox money', key: 'commissions', label: 'Commissions', render: () => <Commissions /> }],
+    [can('support.manage'), { group: 'Operations', key: 'enquiries', label: 'Enquiries', render: () => <Leads staff /> }],
+    [can('support.manage'), { group: 'Operations', key: 'support', label: 'Support tickets', render: () => <Support staff /> }],
+    [can('support.manage'), { group: 'Operations', key: 'notify', label: 'Notifications', render: () => <Notify /> }],
+    [can('content.manage'), { group: 'Operations', key: 'content', label: 'Website content', render: () => <ContentAdmin /> }],
+    [can('settings.manage'), { group: 'Operations', key: 'settings', label: 'System settings', render: () => <Settings /> }],
+    [can('audit.read'), { group: 'Operations', key: 'audit', label: 'Audit logs', render: () => <Audit /> }],
+    [true, { group: 'Operations', key: 'profile', label: 'My profile', render: () => <Profile /> }],
   ];
   return <Shell title="Administration" tabs={all.filter(([ok]) => ok).map(([, t]) => t)} />;
 }

@@ -1,5 +1,6 @@
 'use client';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import Link from 'next/link';
+import { useSearchParams, usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { db } from '@/lib/supabase';
 import { toCsv } from '@/lib/format';
@@ -32,9 +33,9 @@ export function Loaded<T>({ q, children }: { q: { data: T | null; error: string 
 }
 
 export const Card = ({ title, children, action }: { title?: string; children: React.ReactNode; action?: React.ReactNode }) => (
-  <section className="glass min-w-0 p-5 sm:p-6">
-    {(title || action) && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-2xl">{title}</h2>{action}</div>}
-    {children}
+  <section className="panel min-w-0">
+    {(title || action) && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 sm:px-5"><h2 className="font-sans text-base font-semibold capitalize">{title}</h2>{action}</div>}
+    <div className="p-4 sm:p-5">{children}</div>
   </section>
 );
 
@@ -44,14 +45,20 @@ export const Badge = ({ v }: { v: string }) => {
 };
 
 export function Table({ rows, cols, empty = 'Nothing here yet.' }: { rows: Row[]; cols: [string, (r: Row) => React.ReactNode][]; empty?: string }) {
-  if (!rows.length) return <p className="text-sm text-white/50">{empty}</p>;
+  const [find, setFind] = useState('');
+  if (!rows.length) return <p className="rounded-xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-white/50">{empty}</p>;
+  // search the row's own values, including joined records
+  const shown = find ? rows.filter((r) => JSON.stringify(Object.values(r)).toLowerCase().includes(find.toLowerCase())) : rows;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="text-left text-white/50"><tr>{cols.map(([h]) => <th key={h} className="py-1 pr-4 font-normal">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={r.id ?? i} className="border-t border-white/10 align-top">{cols.map(([h, f]) => <td key={h} className="py-2 pr-4">{f(r)}</td>)}</tr>)}</tbody>
-      </table>
-    </div>
+    <>
+      {rows.length > 5 && <input type="search" aria-label="Search this table" placeholder={`Search ${rows.length} rows`} className="input mb-3 sm:!w-72" value={find} onChange={(e) => setFind(e.target.value)} />}
+      <div className="sm:overflow-x-auto">
+        <table className="stack-table w-full text-sm">
+          <thead className="text-left text-[11px] uppercase tracking-wider text-white/45"><tr>{cols.map(([h]) => <th key={h} className="bg-white/[0.04] px-3 py-2.5 font-medium first:rounded-l-lg last:rounded-r-lg">{h}</th>)}</tr></thead>
+          <tbody>{shown.map((r, i) => <tr key={r.id ?? i} className="align-top sm:border-b sm:border-white/[0.07] sm:hover:bg-white/[0.03]">{cols.map(([h, f]) => <td key={h} data-label={h} className="px-3 py-3">{f(r)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -92,9 +99,11 @@ export async function upload(bucket: string, folder: string, file: File) {
   return path;
 }
 
-export const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) => (
-  <div className="glass relative min-w-0 overflow-hidden p-5"><span className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" /><p className="text-[11px] uppercase tracking-widest text-white/50">{label}</p><p className="mt-2 break-words font-display text-3xl">{value}</p>{hint && <p className="text-xs text-white/40">{hint}</p>}</div>
-);
+export const Stat = ({ label, value, hint, href }: { label: string; value: React.ReactNode; hint?: string; href?: string }) => {
+  const body = <><span className="absolute inset-y-4 left-0 w-0.5 rounded bg-gradient-to-b from-gold to-royal" /><p className="text-[11px] uppercase tracking-widest text-white/50">{label}</p><p className="mt-2 break-words text-2xl font-semibold tabular-nums">{value}</p>{hint && <p className="mt-1 text-xs text-white/40">{hint}</p>}</>;
+  const cls = 'panel relative block min-w-0 overflow-hidden px-5 py-4';
+  return href ? <Link href={href} scroll={false} className={`${cls} transition hover:border-gold/50`}>{body}</Link> : <div className={cls}>{body}</div>;
+};
 
 export function Bars({ data, format = String }: { data: [string, number][]; format?: (n: number) => string }) {
   if (!data.length) return <p className="text-sm text-white/50">No data yet.</p>;
@@ -107,18 +116,35 @@ export function Bars({ data, format = String }: { data: [string, number][]; form
   );
 }
 
-export type Tab = { key: string; label: string; render: () => React.ReactNode };
+export type Tab = { key: string; label: string; group?: string; render: () => React.ReactNode };
 export function Shell({ title, tabs }: { title: string; tabs: Tab[] }) {
-  const router = useRouter(), path = usePathname(), q = useSearchParams();
+  const q = useSearchParams(), path = usePathname();
+  const [open, setOpen] = useState(false);
   const tab = tabs.find((t) => t.key === q.get('tab')) ?? tabs[0];
+  useEffect(() => setOpen(false), [tab.key]);
+  const groups = [...new Set(tabs.map((t) => t.group ?? 'Menu'))];
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-8 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="glass h-fit min-w-0 p-3 lg:sticky lg:top-24"><p className="eyebrow mb-3 px-2 pt-1">{title}</p>
-        <nav className="flex gap-1 overflow-x-auto lg:flex-col">{tabs.map((t) => (
-          <button key={t.key} aria-current={t.key === tab.key} onClick={() => router.push(`${path}?tab=${t.key}`, { scroll: false })}
-            className={`whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition ${t.key === tab.key ? 'bg-royal text-white shadow-lg shadow-royal/30' : 'text-white/60 hover:bg-white/10'}`}>{t.label}</button>))}</nav>
+    <div className="app-shell lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
+      <aside className="border-white/10 bg-panel lg:sticky lg:top-[4.5rem] lg:h-[calc(100svh-4.5rem)] lg:overflow-y-auto lg:border-r">
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+          <div><p className="eyebrow">{title}</p><p className="text-sm font-medium lg:hidden">{tab.label}</p></div>
+          <button type="button" className="btn-ghost !px-4 !py-1.5 text-xs lg:!hidden" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Sections'}</button>
+        </div>
+        <nav aria-label={`${title} sections`} className={`${open ? 'block' : 'hidden'} px-3 pb-6 lg:block`}>
+          {groups.map((g) => (
+            <div key={g} className="mt-4"><p className="px-3 pb-1 text-[10px] uppercase tracking-[0.2em] text-white/35">{g}</p>
+              {tabs.filter((t) => (t.group ?? 'Menu') === g).map((t) => (
+                <Link key={t.key} href={`${path}?tab=${t.key}`} scroll={false} aria-current={t.key === tab.key ? 'page' : undefined} onClick={() => setOpen(false)}
+                  className={`block rounded-lg border-l-2 px-3 py-2 text-sm transition ${t.key === tab.key ? 'border-gold bg-royal/20 text-white' : 'border-transparent text-white/60 hover:bg-white/[0.06] hover:text-white'}`}>{t.label}</Link>))}
+            </div>))}
+        </nav>
       </aside>
-      <div className="min-w-0 space-y-6" key={tab.key}><h1 className="text-4xl">{tab.label}</h1>{tab.render()}</div>
+      <div className="min-w-0 px-4 py-6 sm:px-8" key={tab.key}>
+        <div className="mx-auto max-w-6xl space-y-5">
+          <header className="border-b border-white/10 pb-4"><p className="text-xs text-white/40">{title} / {tab.group ?? 'Menu'}</p><h1 className="mt-1 text-3xl sm:text-4xl">{tab.label}</h1></header>
+          {tab.render()}
+        </div>
+      </div>
     </div>
   );
 }

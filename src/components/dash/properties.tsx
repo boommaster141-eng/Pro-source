@@ -106,7 +106,7 @@ function Editor({ id, admin, onDeleted }: { id: string; admin: boolean; onDelete
           </Card>
 
           <Card title="Apartments & availability">
-            <Table rows={apartments} cols={[['Location', (a) => a.where], ['Unit', (a) => a.unit_number], ['Area', (a) => `${a.area_sqm} m²`], ['Price', (a) => money(a.price, p.currency)],
+            <Table rows={apartments} cols={[['Location', (a) => a.where], ['Unit', (a) => a.unit_number], ['Area', (a) => `${a.area_sqm} m²`], ['Unit price', (a) => money(a.price, p.currency)], ['Selling price', (a) => money(a.selling_price, p.currency)],
               ['Availability', (a) => <select className="input !w-auto" aria-label={`Availability ${a.unit_number}`} value={a.availability} onChange={async (e) => {
                 try { await rpc('set_apartment_availability', { p_id: a.id, p_value: e.target.value }); await q.reload(); } catch (err) { alert((err as Error).message); } }}>{['available', 'reserved', 'sold', 'unavailable'].map((s) => <option key={s}>{s}</option>)}</select>],
               ['Rooms', (a) => <>{a.rooms.map((r: Row) => r.name).join(', ') || 'none'} {editable && a.rooms.length === 0 && <Act label="Add standard layout" done={q.reload} run={() => must(db().from('rooms').insert(STANDARD_LAYOUT.map(([name, type, x, z, width, depth]) => ({ property_id: id, apartment_id: a.id, name, type, x, z, width, depth }))))} />}

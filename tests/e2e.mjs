@@ -363,6 +363,39 @@ await step('admin: overview, content, settings, audit, staff permissions', async
   await submit(admin.locator('main'), { key: 'payments_mode', value: 'live' }, 'Save setting').then(() => { throw new Error('live mode was accepted'); }, (e) => assert.match(e.message, /check constraint/));
   await tab(admin, 'admin', 'audit'); await admin.getByRole('cell', { name: 'properties' }).first().waitFor();
 });
+await step('admin sets unit and selling price, records a valuation and share; investor sees derived value', async () => {
+  await tab(admin, 'admin', 'pricing');
+  await section(admin, 'Apartment prices').getByRole('button', { name: 'Change prices' }).first().click();
+  await submit(section(admin, 'Apartment prices'), { price: 450000, selling: 475000, reason: 'Fixture repricing' }, 'Save prices').catch(async () => {});
+  await section(admin, 'Price change history').getByText('selling price').first().waitFor();
+  assert.equal(sql('select selling_price from apartments where selling_price is not null limit 1'), '475000.00');
+  await tab(admin, 'admin', 'valuations');
+  const prop = sql("select id from properties where title='TEST FIXTURE Marina'");
+  await submit(section(admin, 'Record a valuation'), { property: prop, value: 2400000, date: '2026-06-30', method: 'independent_appraisal', source: 'TEST FIXTURE report' }, 'Record valuation');
+  const offer = sql("select o.id from investment_offers o join ownership_records r on r.offer_id=o.id where r.units>0 limit 1");
+  await submit(section(admin, 'Derived value per unit'), { offer, pct: 100 }, 'Set share');
+  await sleep(1500); await admin.screenshot({ path: `${SHOTS}/20-admin-valuations.png`, fullPage: true });
+  await tab(investor, 'investor', 'holdings');
+  await investor.getByText('Independent appraisal').first().waitFor();
+  await tab(investor, 'investor', 'returns');
+  await submit(section(investor, 'Illustrative scenario'), { amount: 1000, yield: 5, growth: 10, years: 2 }, 'Calculate scenario');
+  await section(investor, 'Illustrative scenario').getByText('1,315').waitFor();
+});
+await step('dashboard screenshots; no horizontal overflow on phones', async () => {
+  const views = [['admin', admin, ['overview', 'pricing', 'investors', 'properties']], ['investor', investor, ['overview', 'returns', 'holdings']], ['owner', owner, ['overview', 'pricing']]];
+  for (const [role, page, keys] of views) {
+    for (const [w, h, label] of [[1280, 800, 'desktop'], [390, 844, 'mobile']]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const key of keys) {
+        await tab(page, role, key); await sleep(1500);
+        assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= w + 1, `${role}/${key} overflows at ${w}`);
+        await page.screenshot({ path: `${SHOTS}/21-${role}-${key}-${label}.png`, fullPage: true });
+      }
+      if (label === 'mobile') { await page.getByRole('button', { name: 'Sections' }).click(); await sleep(400); await page.screenshot({ path: `${SHOTS}/22-${role}-menu-mobile.png` }); }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+});
 await step('forgot password -> reset through the UI -> sign in', async () => {
   const p = await actor();
   await p.goto(`${BASE}/forgot-password`, { waitUntil: 'networkidle' });

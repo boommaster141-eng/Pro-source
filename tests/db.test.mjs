@@ -264,6 +264,89 @@ test('enquiries, negotiation and commission', async () => {
   assert.equal(Number((await ok(u.seller.from('seller_commissions').select('*').single())).amount), 19);
 });
 
+test('pricing: only admins set prices; every change is logged', async () => {
+  const a = sql(`select id from apartments where property_id='${property.id}' limit 1`);
+  await denied(u.owner.rpc('admin_set_apartment_pricing', { p_id: a, p_price: 1000, p_selling: 1100, p_reason: 'fixture' }), /permission denied/);
+  await denied(u.admin.rpc('admin_set_apartment_pricing', { p_id: a, p_price: 1000, p_selling: 1100, p_reason: '' }), /reason/);
+  await ok(u.admin.rpc('admin_set_apartment_pricing', { p_id: a, p_price: 1000, p_selling: 1100, p_reason: 'fixture reprice' }));
+  assert.equal(sql(`select price||'/'||selling_price from apartments where id='${a}'`), '1000.00/1100.00');
+  assert.ok((await ok(u.owner.from('price_history').select('*').eq('apartment_id', a))).length >= 2);
+  assert.equal((await ok(u.investor.from('price_history').select('*'))).length, 0);
+  await denied(u.investor.from('price_history').insert({ property_id: property.id, field: 'unit_price' }));
+  await denied(u.admin.rpc('admin_set_offer_price', { p_offer: offer, p_price: 120, p_reason: 'fixture' }), /legal verification/);
+  await ok(u.admin.rpc('admin_set_offer_price', { p_offer: offer, p_price: 120, p_reason: 'fixture', p_legal_reference: 'FIXTURE-REF-3' }));
+  await denied(u.investor.rpc('admin_set_offer_price', { p_offer: offer, p_price: 1, p_reason: 'fixture' }), /permission denied/);
+});
+
+test('owner cannot set the selling price on their own draft', async () => {
+  const draft = await ok(u.owner.from('properties').insert({ destination_slug: 'dubai', title: 'TEST pricing draft', currency: 'USD' }).select().single());
+  const b = await ok(u.owner.from('buildings').insert({ property_id: draft.id, name: 'B' }).select().single());
+  const f = await ok(u.owner.from('floors').insert({ property_id: draft.id, building_id: b.id, level: 1 }).select().single());
+  const row = { property_id: draft.id, floor_id: f.id, unit_number: '1', area_sqm: 50, price: 10 };
+  await denied(u.owner.from('apartments').insert({ ...row, selling_price: 12 }), /administrator/);
+  const a = await ok(u.owner.from('apartments').insert(row).select().single());
+  await denied(u.owner.from('apartments').update({ selling_price: 12 }).eq('id', a.id), /administrator/);
+  await ok(u.owner.from('properties').delete().eq('id', draft.id));
+});
+
+test('valuation, portfolio and returns use recorded data only', async () => {
+  const mine = async () => (await ok(u.investor.rpc('my_portfolio'))).find((r) => r.offer_id === offer);
+  const units = Number(sql(`select coalesce(sum(units),0) from ownership_records where offer_id='${offer}' and investor_id='${u.investor.uid}'`));
+  // earlier test refunded this position, so allocate a fresh one (10 units at 120)
+  await ok(u.investor.rpc('request_deposit', { p_amount: 5000, p_currency: 'USD' }));
+  await ok(u.admin.rpc('review_deposit', { p_id: sql("select id from payment_requests where status='pending' limit 1"), p_decision: 'approved' }));
+  const app = await ok(u.investor.rpc('apply_investment', { p_offer: offer, p_units: 10 }));
+  await ok(u.admin.rpc('review_application', { p_id: app, p_decision: 'approved' }));
+  let p = await mine();
+  assert.equal(p.units, units + 10);
+  assert.equal(p.current_value, null, 'no valuation means no value');
+  assert.equal(p.total_return_pct, null);
+
+  const v = { p_property: property.id, p_value: 20000, p_date: '2026-01-15', p_method: 'independent_appraisal', p_source: 'FIXTURE valuer report 1' };
+  await denied(u.owner.rpc('record_valuation', v), /permission denied/);
+  await denied(u.admin.rpc('record_valuation', { ...v, p_date: '2999-01-01' }), /future/);
+  const first = await ok(u.admin.rpc('record_valuation', v));
+  assert.equal((await mine()).current_value, null, 'no property share means no value');
+  await ok(u.admin.rpc('set_offer_share', { p_offer: offer, p_pct: 80 }));
+  await denied(u.admin.rpc('set_offer_share', { p_offer: sql(`select id from investment_offers where id<>'${offer}' limit 1`), p_pct: 30 }), /100%/);
+  p = await mine();
+  const cost = Number(sql(`select sum(amount) from investment_applications where offer_id='${offer}' and investor_id='${u.investor.uid}' and status='approved'`));
+  const dist = Number(sql(`select coalesce(sum(amount),0) from rental_income_records where offer_id='${offer}' and investor_id='${u.investor.uid}'`));
+  assert.equal(Number(p.unit_value), 160); // 20000 * 80% / 100 units
+  assert.equal(Number(p.cost), cost);
+  assert.equal(Number(p.current_value), 160 * p.units);
+  assert.equal(Number(p.total_return), 160 * p.units - cost + dist);
+  assert.equal(Number(p.total_return_pct), Math.round((10000 * (160 * p.units - cost + dist)) / cost) / 100);
+  assert.equal(p.annualised_pct, null, 'held under a year');
+  sql(`update investment_applications set reviewed_at = now() - interval '730 days' where id='${app}'`);
+  p = await mine();
+  assert.ok(Math.abs(Number(p.annualised_pct) - (Math.pow((Number(p.current_value) + dist) / cost, 365 / p.holding_days) - 1) * 100) < 0.01);
+
+  const second = await ok(u.admin.rpc('record_valuation', { ...v, p_value: 25000, p_date: '2026-06-15' }));
+  assert.equal(Number((await mine()).unit_value), 200);
+  await ok(u.admin.rpc('void_valuation', { p_id: second, p_reason: 'fixture error' }));
+  assert.equal(Number((await mine()).unit_value), 160);
+  await denied(u.admin.rpc('void_valuation', { p_id: second, p_reason: 'again' }), /already voided/);
+  assert.throws(() => sql(`update valuations set value=1 where id='${first}'`), /append-only/);
+  assert.throws(() => sql(`delete from valuations where id='${first}'`), /append-only/);
+
+  const listed = await ok(u.investor.rpc('offer_values'));
+  assert.equal(Number(listed.find((o) => o.offer_id === offer).unit_value), 160);
+  await denied(client().rpc('offer_values'), /permission denied/);
+  assert.equal((await ok(u.owner.rpc('my_portfolio'))).length, 0);
+  await denied(client().rpc('my_portfolio'), /permission denied/);
+  await denied(u.investor.rpc('positions', { p_investor: u.investor.uid }), /permission denied/);
+  await denied(u.investor.rpc('platform_portfolio'), /permission denied/);
+  const totals = await ok(u.admin.rpc('platform_portfolio'));
+  assert.ok(Number(totals.find((t) => t.currency === 'USD').valued_value) >= Number(p.current_value));
+});
+
+test('illustrative scenario is bounded arithmetic on the caller inputs', async () => {
+  const r = await ok(client().rpc('illustrative_scenario', { p_amount: 1000, p_yield_pct: 5, p_growth_pct: 10, p_years: 2 }));
+  assert.deepEqual(r.map((x) => [Number(x.value), Number(x.distributions_to_date), Number(x.total)]), [[1100, 50, 1150], [1210, 105, 1315]]);
+  await denied(client().rpc('illustrative_scenario', { p_amount: 1000, p_yield_pct: 90, p_growth_pct: 0, p_years: 2 }), /enter an amount/);
+});
+
 test('support, notifications, content, audit and suspension', async () => {
   const t = await ok(u.investor.from('support_tickets').insert({ subject: 'Fixture help', body: 'Test ticket body' }).select().single());
   await denied(u.investor2.from('support_messages').insert({ ticket_id: t.id, body: 'intrude' }));

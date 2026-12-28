@@ -147,7 +147,7 @@ export function Explorer() {
           <>
             <p className="font-semibold">Unit {apartment.unit_number}</p>
             <dl className="my-2 grid grid-cols-2 gap-1 text-xs"><dt className="text-white/50">Area</dt><dd>{apartment.area_sqm} m²</dd><dt className="text-white/50">Bedrooms / baths</dt><dd>{apartment.bedrooms} / {apartment.bathrooms}</dd>
-              <dt className="text-white/50">Price</dt><dd>{money(apartment.price, property?.currency)}</dd><dt className="text-white/50">Availability</dt><dd>{apartment.availability}</dd></dl>
+              <dt className="text-white/50">{apartment.selling_price ? 'Selling price' : 'Price'}</dt><dd>{money(apartment.selling_price ?? apartment.price, property?.currency)}</dd><dt className="text-white/50">Availability</dt><dd>{apartment.availability}</dd></dl>
             {apartment.specifications && <p className="mb-2 whitespace-pre-line text-xs text-white/60">{apartment.specifications}</p>}
             {apartment.rooms.length === 0 ? <p className="text-gold">The lister has not provided a room layout for this unit.</p> : (
               <>

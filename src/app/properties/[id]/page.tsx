@@ -9,14 +9,14 @@ import { publicMedia, fetchListings, Grid } from '@/components/ui/Listings';
 import { Blueprint, Icon } from '@/components/ui/art';
 import { EmptyState } from '@/components/ui/Empty';
 export const dynamic = 'force-dynamic';
-type Unit = { id: string; unit_number: string; area_sqm: number; bedrooms: number; bathrooms: number; price: number | null; availability: string };
+type Unit = { id: string; unit_number: string; area_sqm: number; bedrooms: number; bathrooms: number; price: number | null; selling_price: number | null; availability: string };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isConfigured || !/^[0-9a-f-]{36}$/.test(id)) notFound();
   const sb = await serverDb();
   const { data: p, error } = await sb.from('properties')
-    .select('*,destinations(name),property_assets(kind,storage_path,title),investment_offers(id,title,total_units,unit_price,min_units,currency,status),buildings(id,name,floors(id,level,apartments(id,unit_number,area_sqm,bedrooms,bathrooms,price,availability)))')
+    .select('*,destinations(name),property_assets(kind,storage_path,title),investment_offers(id,title,total_units,unit_price,min_units,currency,status),buildings(id,name,floors(id,level,apartments(id,unit_number,area_sqm,bedrooms,bathrooms,price,selling_price,availability)))')
     .eq('id', id).maybeSingle();
   if (error) {
     console.error('property query failed:', error.message);
@@ -29,7 +29,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const buildings = p.buildings as B[];
   const rows = buildings.flatMap((b) => b.floors.flatMap((f) => f.apartments.map((a) => ({ b, f, a })))).sort((x, y) => x.f.level - y.f.level);
   const open = rows.filter((r) => r.a.availability === 'available');
-  const prices = open.map((r) => Number(r.a.price)).filter((n) => n > 0);
+  const prices = open.map((r) => Number(r.a.selling_price ?? r.a.price)).filter((n) => n > 0);
   const similar = (await fetchListings({ destination: p.destination_slug, exclude: p.id, limit: 3 })) ?? [];
   const tour = `/city?d=${p.destination_slug}&p=${p.id}`;
   const facts: [string, string][] = [['Units from', prices.length ? money(Math.min(...prices), p.currency) : '—'], ['Available units', String(open.length)], ['Stated valuation', money(p.total_valuation, p.currency)], ['Type', p.property_type]];
@@ -61,7 +61,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   <div className="flex items-start justify-between gap-2"><p className="font-display text-2xl">Unit {a.unit_number}</p><span className={`chip ${a.availability === 'available' ? '!text-emerald-300' : '!text-gold'}`}>{a.availability}</span></div>
                   <p className="text-xs text-white/45">{b.name} · Floor {f.level}</p>
                   <p className="mt-3 text-sm text-white/70">{a.area_sqm} m² · {a.bedrooms} bed · {a.bathrooms} bath</p>
-                  <div className="mt-3 flex items-center justify-between gap-2"><p className="text-gold">{money(a.price, p.currency)}</p><Link className="btn-ghost !px-3 !py-1.5 text-xs" href={`${tour}&b=${b.id}&f=${f.id}&a=${a.id}`}>Tour</Link></div>
+                  <div className="mt-3 flex items-center justify-between gap-2"><p className="text-gold">{money(a.selling_price ?? a.price, p.currency)}{a.selling_price && a.price ? <span className="ml-2 text-xs text-white/40">unit price {money(a.price, p.currency)}</span> : null}</p><Link className="btn-ghost !px-3 !py-1.5 text-xs" href={`${tour}&b=${b.id}&f=${f.id}&a=${a.id}`}>Tour</Link></div>
                 </li>))}</ul>)}
           </section>
         </div>

@@ -13,7 +13,8 @@
     "test:e2e": "node tests/e2e.mjs",
     "build:next": "next build",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare deploy"
+    "deploy": "opennextjs-cloudflare deploy",
+    "postinstall": "node scripts/ci-build.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",

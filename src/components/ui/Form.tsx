@@ -4,7 +4,7 @@ import { useBackendReady } from './Backend';
 
 export type Field = {
   name: string; label: string;
-  type?: 'text' | 'email' | 'password' | 'number' | 'textarea' | 'select' | 'file' | 'tel' | 'month';
+  type?: 'text' | 'email' | 'password' | 'number' | 'textarea' | 'select' | 'file' | 'tel' | 'month' | 'date';
   options?: [string, string][]; required?: boolean; min?: number; max?: number; step?: string;
   minLength?: number; maxLength?: number; accept?: string; placeholder?: string; defaultValue?: string | number | null;
 };
